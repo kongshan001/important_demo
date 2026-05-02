@@ -8,6 +8,7 @@ docs/
 ├── research-overview.md             # 开源项目调研总览
 ├── technical-proposal.md            # 技术实现方案
 ├── requirement-analysis.md          # 需求分析与拆解
+├── proposal-review.md               # 方案审核评估报告
 └── research/                        # 各开源项目深度调研
     ├── crewai.md                    # CrewAI 调研报告
     ├── agent-worktree.md            # agent-worktree 调研报告
@@ -25,4 +26,5 @@ docs/
 | [research-overview.md](research-overview.md) | GitHub 类似项目全景对比、需求匹配矩阵、核心结论 |
 | [technical-proposal.md](technical-proposal.md) | 推荐技术架构、核心模块设计、MVP 优先级、项目结构 |
 | [requirement-analysis.md](requirement-analysis.md) | inbox.md 需求拆解、功能点映射、验收标准 |
+| [proposal-review.md](proposal-review.md) | **方案审核评估报告 — 综合7.2分，12个问题待修订** |
 | [research/](research/) | 各开源项目的深度调研与落地实践验证 |

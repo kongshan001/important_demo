@@ -45,7 +45,7 @@
 │                                                               │
 │  ┌────────────────────────────────────────────────────┐      │
 │  │               接口层 (Interface)                     │      │
-│  │  - Skill 层 (SKILL.md) → 直接响应 /kanban 命令      │      │
+│  │  - Skill 层 (.claude/skills/kanban/SKILL.md)         │      │
 │  │  - MCP Server → 标准协议，跨引擎通用接口             │      │
 │  │  - CLI 工具 → 编译产物，Skill通过Bash调用           │      │
 │  │  - 文件系统 (Markdown + JSON) → 状态持久化           │      │
@@ -59,8 +59,8 @@
 
 | 组件 | MVP 方案 | V2 演进 | 理由 |
 |------|---------|--------|------|
-| **运行框架** | Claude Code Skill + Bash | + MCP Server | inbox.md 要求"插件方式安装到 Claude Code" |
-| **核心逻辑** | SKILL.md + Bash + jq | TypeScript CLI | MVP最短路径；V2需要更强状态管理时引入编译链 |
+| **运行框架** | Claude Code Skill (.claude/skills/kanban/) + Bash | + MCP Server | inbox.md 要求"插件方式安装到 Claude Code" |
+| **核心逻辑** | .claude/skills/kanban/ + Bash + jq | TypeScript CLI | MVP最短路径；V2需要更强状态管理时引入编译链 |
 | **流程引擎** | Bash/JSON 实现的 FSM | TypeScript FSM | 现有框架无满足需求的流程强制约束 |
 | **Git隔离** | 集成 agent-worktree + 原生git回退 | 同上 | 已成熟；增加容错回退 |
 | **Agent执行** | Claude Code SubAgent (MVP唯一引擎) | Agent Adapter 抽象层 | MVP先支持CC；V2再抽象多引擎 |
@@ -141,11 +141,11 @@ check_engine() {
 
 ```
 ┌─────────────────────────────────────────────┐
-│  SKILL.md (唯一入口)                          │
+│  .claude/skills/kanban/SKILL.md (入口)        │
 │  /kanban create | status | approve | run     │
-│  ↓ 解析命令 → Bash 操作                      │
+│  ↓ 解析命令 → source ../lib/*.sh             │
 ├─────────────────────────────────────────────┤
-│  Bash 脚本层                                  │
+│  Bash 脚本层 (lib/)                           │
 │  - jq 读写 .kanban/tasks/*.json              │
 │  - wt 命令管理 worktree                       │
 │  - 文件存在性检查 (Guard)                     │
@@ -153,10 +153,10 @@ check_engine() {
 ├─────────────────────────────────────────────┤
 │  Claude Code Agent tool (SubAgent)           │
 │  - planner / executor / reviewer / qa / pm   │
-│  - 各角色通过不同 prompt 文件加载             │
+│  - 各角色通过 agents/*.md prompt 文件加载     │
 │  ↓ 操作文件系统                              │
 ├─────────────────────────────────────────────┤
-│  文件系统 (.kanban/)                          │
+│  文件系统 (项目根/.kanban/)                    │
 │  tasks/TASK-001.json (每任务独立)             │
 │  workflow.json (流程模板)                     │
 │  config.json (项目配置)                       │
@@ -1347,7 +1347,7 @@ Skill (/kanban run-all)
 | P0 | 看板数据模型 (每任务独立JSON) | 1-2天 | 无 | [F-03] 并发安全 |
 | P0 | 流程引擎 (FSM + Guard) | 2-3天 | 看板模型 | |
 | P0 | Git Worktree 管理 (集成agent-worktree) | 1-2天 | 无 | [F-02] 确定方案A |
-| P0 | Skill 调用链 (SKILL.md + Bash) | 1天 | 无 | [F-01] MVP纯Skill方案 |
+| P0 | Skill 调用链 (.claude/skills/kanban/SKILL.md + Bash) | 1天 | 无 | [F-01] MVP纯Skill方案 |
 | P1 | Agent Adapter 层 + ClaudeCodeAdapter | 2天 | 流程引擎 | [P-01] 多引擎支持 |
 | P1 | 评估系统 (客观指标为主) | 2天 | Agent Adapter | [F-04] 防作弊 |
 | P1 | 自迭代循环 (热/全量) | 1-2天 | 评估系统 | [F-05] 迭代策略 |
@@ -1363,10 +1363,9 @@ Skill (/kanban run-all)
 ### 5.2 项目结构 (MVP — 纯 Skill + Bash)
 
 ```
-multi-agent-kanban/
+# Skill 安装位置 (Claude Code 标准路径)
+.claude/skills/kanban/
 ├── SKILL.md                         # Skill 入口 (/kanban 命令响应)
-├── CLAUDE.md                        # 项目级配置 (max_parallel, scoring 等默认值)
-├── package.json                     # npm 包配置 (仅声明 scripts 和依赖 jq)
 │
 ├── lib/                             # Bash 核心逻辑
 │   ├── kanban.sh                    # 看板 CRUD: create_task, move_task, list_tasks
@@ -1395,24 +1394,35 @@ multi-agent-kanban/
 │       ├── pm.json                  # 必填: extended_requirements, biz_coverage
 │       └── designer.json            # 必填: visual_score, interaction_score
 │
-├── tests/                           # Bash 测试 (bats-core)
-│   ├── kanban.bats
-│   ├── workflow.bats
-│   ├── guard.bats
-│   └── scheduler.bats
-│
-└── docs/                            # 内嵌文档 (Self-improve 产物)
-    ├── execution_summary.md         # 执行总结
-    ├── execution_pitfalls.md        # 踩坑记录
-    └── execution_decisions.md       # 关键决策记录
+└── tests/                           # Bash 测试 (bats-core)
+    ├── kanban.bats
+    ├── workflow.bats
+    ├── guard.bats
+    └── scheduler.bats
+```
+
+```
+# 项目仓库中 (由 Skill 管理)
+project-root/
+├── CLAUDE.md                        # 项目级配置 (max_parallel, scoring 等默认值)
+├── package.json                     # npm 包配置 (仅声明 scripts 和依赖 jq)
+└── .kanban/                         # 运行时状态 (由 kanban.sh 动态创建)
+    ├── config.json                  # 项目配置 (从模板初始化)
+    ├── workflow.json                # 流程模板
+    ├── index.json                   # 任务索引
+    ├── tasks/                       # 每任务独立 JSON
+    ├── reports/                     # 评估报告 + 复盘文档
+    ├── skills/evolved/              # Skills 迭代产物
+    └── archive/                     # 已完成任务归档
 ```
 
 **设计要点:**
+- Skill 代码安装在 `.claude/skills/kanban/` (Claude Code 标准 Skill 路径)
+- 运行时状态 `.kanban/` 在项目根目录 (由 kanban.sh 从 templates/ 初始化)
+- SKILL.md 中通过 `source "$(dirname "$0")/lib/kanban.sh"` 加载 Bash 模块
 - MVP 零编译链: 所有逻辑在 `.sh` + `.md` + `.json` 中，`jq` 是唯一外部依赖
-- `lib/` 按功能拆分，每个 `.sh` 文件对应一个核心模块
 - `agents/` 存放纯 prompt 文件，SubAgent 启动时加载对应 `.md`
 - `templates/reports/` 包含角色专属必填字段定义，Guard 据此验证
-- 运行时产物 (`tasks/`, `reports/`, `progress/`) 由 kanban.sh 在项目根目录动态创建
 
 ---
 
@@ -1465,17 +1475,21 @@ MVP (Part A) 验证核心流程后，V2 阶段引入以下演进:
 当 Skill + Bash 的 FSM 逻辑变得难以维护时，迁移到编译型 CLI:
 
 ```
-SKILL.md → npx multi-agent-kanban <command> → src/cli/index.ts
+.claude/skills/kanban/SKILL.md → npx multi-agent-kanban <command> → src/cli/index.ts
 ```
 
-引入时机: 当 Guard/FSM 逻辑超过 ~200 行 Bash 时。
+引入时机: 当 Guard/FSM 逻辑超过 ~200 行 Bash 时。SKILL.md 保留作为入口，内部委托给 CLI。
 
 ### 7.2 TypeScript CLI 项目结构 (V2)
 
-当 MVP 验证可行后，迁移到 TypeScript 编译型 CLI:
+当 MVP 验证可行后，迁移到 TypeScript 编译型 CLI。Skill 安装目录结构不变，核心逻辑从 Bash 迁移到 npm 包:
 
 ```
-multi-agent-kanban/                  # V2 版本
+# Skill 入口保持不变
+.claude/skills/kanban/
+└── SKILL.md                         # 内部委托给 npx multi-agent-kanban
+
+# npm 包 (独立仓库或 monorepo 子包)
 ├── src/
 │   ├── adapter/
 │   │   ├── interface.ts             # AgentAdapter 接口定义

@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+# kanban.sh — 任务 CRUD 层
+# 依赖: jq, git
+
+KANBAN_DIR=".kanban"
+SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
+# 初始化 .kanban/ 目录 (从 templates 复制配置)
+kanban_init() {
+  if [ -d "$KANBAN_DIR" ]; then
+    echo "Kanban already initialized at $KANBAN_DIR/"
+    return 0
+  fi
+
+  local project=$(basename "$(pwd)")
+  local trunk=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "main")
+
+  mkdir -p "$KANBAN_DIR"/{tasks,reports,skills/evolved,archive,worktrees,dispatch}
+
+  # 从模板复制配置
+  cp "$SKILL_DIR/templates/workflow.json" "$KANBAN_DIR/workflow.json"
+  sed "s/\"project\": \"\"/\"project\": \"$project\"/" \
+    "$SKILL_DIR/templates/config.json" > "$KANBAN_DIR/config.json"
+  sed -i '' "s/\"trunk\": \"main\"/\"trunk\": \"$trunk\"/" "$KANBAN_DIR/config.json"
+
+  # 创建 index.json
+  jq -n --arg p "$project" --arg t "$trunk" \
+    '{project:$p, trunk:$t, tasks:[]}' > "$KANBAN_DIR/index.json"
+
+  echo "Initialized kanban at $KANBAN_DIR/ (project=$project, trunk=$trunk)"
+}
+
+# 生成下一个 TASK-NNN ID
+_next_task_id() {
+  local max=0
+  for f in "$KANBAN_DIR"/tasks/TASK-*.json; do
+    [ -f "$f" ] || continue
+    local num=$(basename "$f" .json | sed 's/TASK-//')
+    [ "$num" -gt "$max" ] 2>/dev/null && max=$num
+  done
+  printf "TASK-%03d" $((max + 1))
+}
+
+# 创建任务
+kanban_create_task() {
+  local title="$1"
+  local description="${2:-}"
+
+  [ -z "$title" ] && { echo "ERROR: title required"; return 1; }
+  [ ! -d "$KANBAN_DIR" ] && { echo "ERROR: run kanban_init first"; return 1; }
+
+  local task_id=$(_next_task_id)
+  local now=$(date -u +%FT%TZ)
+  local branch="feature/${task_id}-$(echo "$title" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | head -c 30)"
+
+  jq -n \
+    --arg id "$task_id" \
+    --arg title "$title" \
+    --arg desc "$description" \
+    --arg branch "$branch" \
+    --arg now "$now" \
+    '{
+      id: $id,
+      title: $title,
+      description: $desc,
+      engine: "claude-code",
+      status: "pending",
+      phase: null,
+      phase_lock: null,
+      assignee: null,
+      worktree: { branch: $branch, path: "", base: "main" },
+      iteration: 0,
+      max_iterations: 6,
+      token_budget: 500000,
+      token_used: 0,
+      scores: {},
+      depends_on: [],
+      modified_files: [],
+      task_breakdown: { file: "", subtasks: [] },
+      history: [],
+      user_decision: null,
+      created_at: $now,
+      updated_at: $now,
+      entered_at: null
+    }' > "$KANBAN_DIR/tasks/${task_id}.json"
+
+  _update_index
+  echo "Created $task_id: $title"
+  echo "  Branch: $branch"
+  echo "  Status: pending"
+}
+
+# 原子更新任务 JSON
+kanban_update_task() {
+  local task_id="$1"
+  local jq_expr="$2"
+  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+
+  [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
+
+  local now=$(date -u +%FT%TZ)
+  jq --arg t "$now" "$jq_expr | .updated_at=\$t" "$task_file" > "/tmp/${task_id}.tmp" \
+    && mv "/tmp/${task_id}.tmp" "$task_file"
+}
+
+# 展示看板状态
+kanban_status() {
+  [ ! -f "$KANBAN_DIR/index.json" ] && { echo "ERROR: kanban not initialized"; return 1; }
+
+  local project=$(jq -r '.project' "$KANBAN_DIR/index.json")
+  local trunk=$(jq -r '.trunk' "$KANBAN_DIR/index.json")
+  echo "=== Kanban: $project (trunk: $trunk) ==="
+  echo ""
+
+  if [ -z "$(ls "$KANBAN_DIR"/tasks/TASK-*.json 2>/dev/null)" ]; then
+    echo "(no tasks)"
+    return 0
+  fi
+
+  printf "%-12s %-12s %-12s %-5s %-8s %s\n" "ID" "STATUS" "PHASE" "ITER" "ENGINE" "TITLE"
+  echo "-------------------------------------------------------------------------"
+  for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
+    [ -f "$task_file" ] || continue
+    local id=$(jq -r '.id' "$task_file")
+    local status=$(jq -r '.status' "$task_file")
+    local phase=$(jq -r '.phase // "—"' "$task_file")
+    local iter=$(jq -r '.iteration' "$task_file")
+    local engine=$(jq -r '.engine' "$task_file")
+    local title=$(jq -r '.title' "$task_file" | head -c 30)
+    printf "%-12s %-12s %-12s %-5s %-8s %s\n" "$id" "$status" "$phase" "$iter" "$engine" "$title"
+  done
+}
+
+# 展示单个任务详情
+kanban_show_task() {
+  local task_id="$1"
+  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
+  jq '.' "$task_file"
+}
+
+# 处理用户决策
+kanban_decide() {
+  local task_id="$1"
+  shift
+  local action=""
+  local feedback=""
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --action) action="$2"; shift 2 ;;
+      --feedback) feedback="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  [ -z "$action" ] && { echo "ERROR: --action required"; return 1; }
+
+  local valid="approve_and_archive restart_from_plan restart_from_execute abort"
+  local found=0
+  for v in $valid; do [ "$v" = "$action" ] && found=1; done
+  [ "$found" = "0" ] && { echo "ERROR: invalid action '$action'. Valid: $valid"; return 1; }
+
+  local now=$(date -u +%FT%TZ)
+  kanban_update_task "$task_id" \
+    ".user_decision={action:\"$action\", feedback:\"$feedback\", decided_at:\"$now\"}"
+
+  echo "Decision recorded: $action"
+  if [ -n "$feedback" ]; then
+    echo "Feedback: $feedback"
+  fi
+}
+
+# 归档任务
+kanban_archive_task() {
+  local task_id="$1"
+  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+
+  [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
+
+  mkdir -p "$KANBAN_DIR/archive"
+  mv "$task_file" "$KANBAN_DIR/archive/"
+  _update_index
+  echo "Archived $task_id"
+}
+
+# 生成迭代摘要 (供用户决策时展示)
+kanban_iteration_summary() {
+  local task_id="$1"
+  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
+
+  local iterations=$(jq -r '.iteration // 0' "$task_file")
+  echo "=== $task_id 迭代摘要 ==="
+  echo "总迭代轮次: $iterations"
+  echo ""
+
+  echo "--- 评分趋势 ---"
+  for i in $(seq 1 "$iterations"); do
+    local dir="$KANBAN_DIR/reports/${task_id}/iteration-${i}"
+    echo "Iteration ${i}:"
+    for role in code_reviewer qa pm designer; do
+      local report="${dir}/${role}_report.json"
+      if [ -f "$report" ]; then
+        local score=$(jq -r '.score // "N/A"' "$report")
+        echo "  ${role}: ${score}"
+      fi
+    done
+  done
+
+  echo ""
+  echo "--- 最近一轮扣分项 ---"
+  local last_dir="$KANBAN_DIR/reports/${task_id}/iteration-${iterations}"
+  for role in code_reviewer qa pm designer; do
+    local report="${last_dir}/${role}_report.json"
+    [ -f "$report" ] || continue
+    local score=$(jq -r '.score // 0' "$report")
+    if [ "$(echo "$score < 9.0" | bc 2>/dev/null || echo 0)" = "1" ]; then
+      echo "  ${role} (${score}分):"
+      jq -r '.improvements[]? | "    - " + .' "$report" 2>/dev/null
+    fi
+  done
+
+  echo ""
+  echo "--- 可选操作 ---"
+  echo "  /kanban decide $task_id --action approve_and_archive"
+  echo "  /kanban decide $task_id --action restart_from_plan --feedback \"...\""
+  echo "  /kanban decide $task_id --action restart_from_execute --feedback \"...\""
+  echo "  /kanban decide $task_id --action abort"
+}
+
+# === 内部函数 ===
+
+_update_index() {
+  local tasks_summary="[]"
+  for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
+    [ -f "$task_file" ] || continue
+    local summary=$(jq '{id, status, phase, iteration}' "$task_file")
+    tasks_summary=$(echo "$tasks_summary" | jq --argjson s "$summary" '. + [$s]')
+  done
+  local project=$(jq -r '.project // "unknown"' "$KANBAN_DIR/config.json")
+  local trunk=$(jq -r '.trunk // "main"' "$KANBAN_DIR/config.json")
+  jq -n --arg p "$project" --arg t "$trunk" --argjson tasks "$tasks_summary" \
+    '{project:$p, trunk:$t, tasks:$tasks}' > "$KANBAN_DIR/index.json"
+}

@@ -24,7 +24,8 @@ docs/
 | 文档 | 内容 |
 |------|------|
 | [research-overview.md](research-overview.md) | GitHub 类似项目全景对比、需求匹配矩阵、核心结论 |
-| [technical-proposal.md](technical-proposal.md) | 推荐技术架构、核心模块设计、MVP 优先级、项目结构 |
+| [technical-proposal.md](technical-proposal.md) | 推荐技术架构 (v3)、核心模块设计、MVP 优先级、项目结构 (纯 Skill+MVP / V2 演进) |
 | [requirement-analysis.md](requirement-analysis.md) | inbox.md 需求拆解、功能点映射、验收标准 |
-| [proposal-review.md](proposal-review.md) | **方案审核评估报告 — 综合7.2分，12个问题待修订** |
+| [proposal-review.md](proposal-review.md) | **方案审核评估报告 v1→v2 — 综合7.2→8.6分，12个问题已修订** |
+| [proposal-review-v2.md](proposal-review-v2.md) | **独立审核报告 v2→v3 — 综合7.4→8.5分(预估)，10个问题已修订** |
 | [research/](research/) | 各开源项目的深度调研与落地实践验证 |

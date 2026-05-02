@@ -1,7 +1,8 @@
-# 技术实现方案 (v2 — 修订版)
+# 技术实现方案 (v3 — 修订版)
 
 > 基于开源项目调研结果，针对 inbox.md 需求的推荐技术方案
-> 修订日期: 2026-05-02 | 基于 proposal-review.md 审核意见修订
+> 修订日期: 2026-05-02 | 基于 proposal-review-v2.md 独立审核意见修订
+> **本文档分两部分: Part A (MVP方案) + Part B (V2演进路线图)**
 
 ---
 
@@ -56,32 +57,36 @@
 
 ## 二、技术选型
 
-| 组件 | 技术方案 | 理由 |
-|------|---------|------|
-| **运行框架** | Claude Code Skill + MCP Server | inbox.md 要求"插件方式安装到 Claude Code" |
-| **核心逻辑** | CLI 工具 (TypeScript → Node.js) | FSM/Guard 需要可靠的状态管理，Skill 通过 Bash 调用 |
-| **流程引擎** | 自建有限状态机 (FSM) | 现有框架无满足需求的流程强制约束 |
-| **Git隔离** | 集成 agent-worktree (MVP) | 已成熟，`wt` CLI 直接调用，避免重造轮子 |
-| **Agent执行** | Agent Adapter 抽象层 | 支持多引擎: Claude Code / OpenCode / hermes-agent |
-| **状态持久化** | 文件系统 (每任务独立JSON) | 零依赖，无并发问题，与 git 天然集成 |
-| **评分系统** | 客观指标为主 (MVP) → 逐步引入LLM主观评分 | 避免冷启动和自我放水问题 |
+| 组件 | MVP 方案 | V2 演进 | 理由 |
+|------|---------|--------|------|
+| **运行框架** | Claude Code Skill + Bash | + MCP Server | inbox.md 要求"插件方式安装到 Claude Code" |
+| **核心逻辑** | SKILL.md + Bash + jq | TypeScript CLI | MVP最短路径；V2需要更强状态管理时引入编译链 |
+| **流程引擎** | Bash/JSON 实现的 FSM | TypeScript FSM | 现有框架无满足需求的流程强制约束 |
+| **Git隔离** | 集成 agent-worktree + 原生git回退 | 同上 | 已成熟；增加容错回退 |
+| **Agent执行** | Claude Code SubAgent (MVP唯一引擎) | Agent Adapter 抽象层 | MVP先支持CC；V2再抽象多引擎 |
+| **状态持久化** | 文件系统 (每任务独立JSON) | 同上 | 零依赖，无并发问题，与 git 天然集成 |
+| **评分系统** | 纯客观指标 (MVP) | + LLM主观评分 | 避免冷启动和自我放水问题 |
+| **并行调度** | 文件锁 + 信号量 (Bash) | 任务队列 | MVP轻量并行；V2完善调度 |
 
 ---
 
 ## 三、核心模块设计
 
-### 3.1 Agent 引擎抽象层 (Adapter) [修订 P-01/A-04]
+### 3.1 Agent 引擎 — MVP方案 [修订 H-01/M-05/M-06]
 
-inbox.md 明确要求支持多种Agent引擎，因此设计统一的 AgentAdapter 接口:
+**MVP 策略: 只支持 Claude Code，V2 再引入多引擎抽象**
+
+inbox.md 要求支持多种Agent引擎，但MVP先以Claude Code作为唯一引擎验证核心流程。V2阶段再引入Adapter抽象层支持多引擎。
+
+**MVP (Part A):** 所有Agent角色直接使用 Claude Code SubAgent，通过 Skill 内 Agent tool 调度。
+
+**V2 (Part B):** 引入 AgentAdapter 抽象层:
 
 ```
 ┌──────────────────────────────┐
 │      AgentAdapter (接口)      │
-│                              │
 │  execute(task) → Result      │
-│  getStatus() → AgentStatus   │
-│  abort(taskId) → void        │
-│  getCapabilities() → Cap[]   │
+│  isAvailable() → boolean     │
 └──────────┬───────────────────┘
            │
     ┌──────┼──────────┬──────────────┐
@@ -89,109 +94,59 @@ inbox.md 明确要求支持多种Agent引擎，因此设计统一的 AgentAdapte
 ┌───────┐ ┌──────┐ ┌───────┐ ┌──────────┐
 │ CC    │ │ OC   │ │ HA    │ │ Mock     │
 │ Adapter│ │Adapter│ │Adapter│ │ Adapter  │
-│       │ │      │ │       │ │ (测试用) │
 └───────┘ └──────┘ └───────┘ └──────────┘
-    │         │        │
-    ▼         ▼        ▼
- Claude    OpenCode  hermes-
- Code      CLI       agent
 ```
 
-**Adapter 接口定义:**
+**引擎可用性检查 [M-05]:**
 
-```typescript
-interface AgentAdapter {
-  name: string;
-
-  execute(task: TaskDefinition, context: ExecutionContext): Promise<AgentResult>;
-
-  abort(taskId: string): Promise<void>;
-
-  isAvailable(): Promise<boolean>;
-
-  getCapabilities(): AgentCapabilities;
+```bash
+# 系统初始化时检查引擎
+check_engine() {
+  local engine="$1"
+  case "$engine" in
+    claude-code) which claude >/dev/null 2>&1 || { echo "ERROR: claude CLI not installed"; exit 1; } ;;
+    open-code)   which opencode >/dev/null 2>&1 || echo "WARN: opencode not available" ;;
+    hermes)      which hermes >/dev/null 2>&1 || echo "WARN: hermes not available" ;;
+  esac
 }
 
-interface TaskDefinition {
-  taskId: string;
-  phase: "plan" | "execute" | "evaluate" | "archive";
-  role: string;              // planner / executor / code-reviewer / qa / pm / designer
-  worktreePath: string;      // 工作目录
-  promptFile: string;        // 角色 prompt 文件路径
-  artifacts: Artifact[];     // 输入产物
-  constraints: Constraint[]; // 约束条件
-}
-
-interface AgentResult {
-  success: boolean;
-  artifacts: Artifact[];     // 输出产物
-  score?: number;            // 评估阶段评分
-  reportPath?: string;       // 报告文件路径
-  tokenUsage?: number;       // Token 消耗
-  error?: string;
-}
-
-interface AgentCapabilities {
-  canWriteCode: boolean;
-  canRunTests: boolean;
-  canBrowseWeb: boolean;
-  canReviewCode: boolean;
-  maxContextTokens: number;
-}
-```
-
-**各引擎适配器实现:**
-
-| Adapter | 实现方式 | 调用接口 |
-|---------|---------|---------|
-| **ClaudeCodeAdapter** | Claude Code CLI (`claude --print`) 或 SubAgent | Skill 原生 Agent tool |
-| **OpenCodeAdapter** | OpenCode CLI (`opencode`) | Bash 子进程调用 |
-| **HermesAgentAdapter** | Hermes Agent API/CLI | Bash 子进程调用 |
-| **MockAdapter** | 模拟执行，返回预设结果 | 测试专用 |
-
-**引擎选择配置:**
-
-```json
-// .kanban/config.json
+# config.json 最小配置 (只装了 Claude Code 也能跑)
 {
   "engine": {
-    "default": "claude-code",
-    "roles": {
-      "executor": "claude-code",
-      "code-reviewer": "claude-code",
-      "qa": "claude-code"
-    },
-    "fallback": "open-code"
+    "default": "claude-code"
   }
 }
 ```
 
+引擎不可用时任务直接报错，不卡住。
+
 ---
 
-### 3.2 Skill 与核心模块调用链 [修订 F-01]
+### 3.2 MVP调用链 — 纯Skill方案 [修订 H-01/M-06]
 
-**分层架构:**
+**MVP 不引入 TypeScript 编译链**，所有逻辑在 SKILL.md + Bash 中完成:
 
 ```
 ┌─────────────────────────────────────────────┐
-│  SKILL.md (用户入口)                          │
-│  /kanban create | status | approve | ...     │
-│  ↓ 解析命令 → 调用 CLI                       │
+│  SKILL.md (唯一入口)                          │
+│  /kanban create | status | approve | run     │
+│  ↓ 解析命令 → Bash 操作                      │
 ├─────────────────────────────────────────────┤
-│  CLI 工具 (TypeScript → 编译为 Node.js)       │
-│  kanban create --title "xxx"                 │
-│  kanban status                               │
-│  kanban approve TASK-001                     │
+│  Bash 脚本层                                  │
+│  - jq 读写 .kanban/tasks/*.json              │
+│  - wt 命令管理 worktree                       │
+│  - 文件存在性检查 (Guard)                     │
+│  ↓ 触发 Agent 执行                           │
+├─────────────────────────────────────────────┤
+│  Claude Code Agent tool (SubAgent)           │
+│  - planner / executor / reviewer / qa / pm   │
+│  - 各角色通过不同 prompt 文件加载             │
 │  ↓ 操作文件系统                              │
 ├─────────────────────────────────────────────┤
 │  文件系统 (.kanban/)                          │
-│  tasks/TASK-001.json  (每任务独立)            │
-│  workflow.json  (流程模板)                    │
-│  config.json  (项目配置)                      │
-│  ↓ 触发 Agent 执行                           │
-├─────────────────────────────────────────────┤
-│  Agent Adapter → 具体Agent引擎               │
-│  ClaudeCodeAdapter / OpenCodeAdapter / ...   │
+│  tasks/TASK-001.json (每任务独立)             │
+│  workflow.json (流程模板)                     │
+│  config.json (项目配置)                       │
 └─────────────────────────────────────────────┘
 ```
 
@@ -200,30 +155,20 @@ interface AgentCapabilities {
 ```markdown
 ## Kanban Skill
 
-当用户输入 `/kanban` 相关命令时:
+命令列表:
+- /kanban create <title>       → 创建任务JSON + worktree
+- /kanban run <task-id>        → 启动 FSM 流程 (Plan→Execute→Evaluate→...)
+- /kanban status               → 读取 index.json 展示看板
+- /kanban approve <task-id>    → 用户验收通过，合并到主干
+- /kanban recover <task-id>    → 从崩溃断点恢复
+- /kanban archive <task-id>    → 手动归档
 
-1. 解析子命令 (create / status / approve / list / archive)
-2. 通过 Bash 调用 CLI 工具:
-   - `npx multi-agent-kanban create --title "xxx"`
-   - `npx multi-agent-kanban status`
-   - `npx multi-agent-kanban approve TASK-001`
-3. CLI 工具操作 .kanban/ 文件系统
-4. 需要Agent执行时，CLI 输出指令，Skill 通过 Agent tool 调度
-```
-
-**MVP 简化策略:**
-
-MVP 阶段可以跳过 TypeScript 编译链，直接用 **纯 Skill + Bash + JSON**:
-
-```markdown
-<!-- SKILL.md MVP 版本 -->
-核心流程由 Skill (Markdown) 编排:
-- 状态管理: 直接读写 .kanban/tasks/*.json (Bash: jq)
-- Agent 执行: 使用 Claude Code Agent tool
-- 流程控制: Skill 内的条件逻辑
-- Guard 检查: Bash 脚本验证文件存在性
-
-后续迭代再引入 TypeScript CLI 工具。
+FSM 流程由 Skill 条件逻辑驱动:
+  1. 读取 task JSON 获取 phase_lock
+  2. 执行当前阶段 (调用对应Agent)
+  3. Guard 检查产物完整性
+  4. 更新 phase_lock → 进入下一阶段
+  5. 循环直到完成或需用户决策
 ```
 
 ---
@@ -296,7 +241,7 @@ MVP 阶段可以跳过 TypeScript 编译链，直接用 **纯 Skill + Bash + JSO
     "base": "main"
   },
   "iteration": 2,
-  "max_iterations": 5,
+  "max_iterations": 6,
   "token_budget": 500000,
   "token_used": 120000,
   "scores": {
@@ -388,9 +333,13 @@ MVP 阶段可以跳过 TypeScript 编译链，直接用 **纯 Skill + Bash + JSO
 自迭代判断逻辑:
 ```
 IF 所有评估角色通过 → 进入用户决策
-ELSE IF iteration < max_iterations:
-    IF 问题仅是代码质量/测试不足 → 热迭代 (回到 Execute)
-    ELSE (架构/需求问题) → 全量迭代 (回到 Plan)
+ELSE IF iteration < max_iterations (6):
+    默认: 回到 Plan (与inbox.md "重新从3.1阶段开始"一致)
+    热迭代 (需满足前置条件):
+      - 上一轮 Plan 产物 (requirements.md, task_breakdown.json) 仍然有效
+      - 问题仅是代码质量/测试不足，无架构/需求变更
+      → Guard 检查: Plan 产物仍存在且未过期 → 允许跳到 Execute
+      → 否则强制从 Plan 开始
 ELSE (达到最大轮次) → 进入用户决策
 ```
 
@@ -429,14 +378,16 @@ ELSE (达到最大轮次) → 进入用户决策
     }
   ],
   "self_improve": {
-    "max_iterations": 5,
+    "max_iterations": 6,
     "exit_all_pass": true,
+    "default_restart_from": "plan",
     "hot_iteration": {
-      "trigger": "score >= 7.0 AND no_architecture_issues",
-      "restart_from": "execute"
+      "trigger": "score >= 7.0 AND no_architecture_issues AND plan_artifacts_still_valid",
+      "restart_from": "execute",
+      "guard_check": "previous_plan_artifacts_exist_and_not_expired"
     },
     "full_iteration": {
-      "trigger": "score < 7.0 OR architecture_issues",
+      "trigger": "DEFAULT (所有其他情况)",
       "restart_from": "plan"
     }
   },
@@ -569,33 +520,45 @@ V2 阶段: 客观(50%) + LLM主观(50%)
 V3 阶段: 权重可配置，支持自适应校准
 ```
 
-**评估报告模板 (含改善建议和风险点):**
+**评估报告模板 — 按角色差异化 [修订 M-02]:**
+
+各评估角色的报告模板包含通用字段 + 角色特有字段:
 
 ```markdown
-# 评估报告: {role} — TASK-{id} iteration-{n}
-
-## 评分: {score}/10
-
-## 审核内容
-{具体审核了哪些方面}
-
-## 发现的问题
-1. {问题描述}
-2. ...
-
-## 改善建议 (必填)
-1. {具体可操作的改进建议}
-2. ...
-
-## 风险点 (必填)
-1. {潜在风险及影响}
-2. ...
-
-## 质量评估分数构成
-- 客观指标: {detail} → {score}
-- 主观评估: {detail} → {score}
-- 综合: {final_score}
+# 通用字段 (所有角色必须):
+- 评分: {score}/10
+- 审核内容
+- 发现的问题
+- 改善建议 (必填)
+- 风险点 (必填)
+- 质量评估分数构成
 ```
+
+**各角色特有字段:**
+
+| 角色 | 特有必填字段 | 对应 inbox.md 需求 |
+|------|------------|-------------------|
+| **程序组长 (code_reviewer)** | `architecture_issues` 架构问题清单、`code_style_violations` 规范违规清单 | 3.3.1 代码审核、架构审核、代码规范审核 |
+| **QA** | `missing_tests` 待补充的单元/集成测试清单、`test_coverage` 覆盖率详情 | 3.3.2 "待程序补充的单元测试或集成测试" |
+| **产品经理 (pm)** | `extended_requirements` 扩展需求补充、`requirement_coverage` 需求点覆盖率 | 3.3.3 "改善建议、扩展需求补充" |
+| **美术/交互 (designer)** | `visual_score` 美观度评分、`interaction_score` 交互流畅度评分、`consistency_score` 一致性评分 | 3.3.4 "美观度和交互质量评估分数" |
+
+**报告文件命名 [修订 M-03]:**
+
+```
+reports/TASK-001/iteration-1/
+├── requirements.md              # Plan 阶段: 需求文档
+├── task_breakdown.json          # Plan 阶段: 任务拆解
+├── execution_summary.md         # Execute 阶段: 总体总结
+├── execution_pitfalls.md        # Execute 阶段: 踩坑经验
+├── execution_decisions.md       # Execute 阶段: 关键技术决策
+├── code_review.md               # Evaluate 阶段: 程序组长报告
+├── qa_report.md                 # Evaluate 阶段: QA报告
+├── pm_report.md                 # Evaluate 阶段: 产品经理报告
+└── design_report.md             # Evaluate 阶段: 美术/交互报告 (如适用)
+```
+
+inbox.md 3.2.2 要求"每次执行都需要拆分不同的md文档来记录"，因此 Execute 阶段产出 3 个独立复盘文档，而非单一的 self_review.md。
 
 ---
 
@@ -738,15 +701,16 @@ interface ExecutionConfig {
 **控制策略:**
 
 1. 每阶段开始前检查剩余预算
-2. 低于 warning_threshold 时缩减评估角色 (跳过 pm/designer)
+2. 低于 warning_threshold 时通知用户 (不跳过任何评估角色) [修订 H-03]
 3. 达到硬限制时立即中断，通知用户
 4. 自迭代时累计计数，防止循环烧 Token
+5. **所有评估角色不可跳过** — inbox.md 要求"全部第三方角色都通过"才能完成，Token不足应暂停等用户决策，不可自动跳过任何角色
 
 ---
 
-### 3.11 Git Worktree 管理
+### 3.11 Git Worktree 管理 + 容错 [修订 M-04]
 
-**决策: MVP 集成 agent-worktree (方案A) [修订 F-02]**
+**决策: MVP 集成 agent-worktree (方案A)，增加回退机制**
 
 ```bash
 # 任务创建时
@@ -762,58 +726,210 @@ wt merge -d  # squash 合并并删除 worktree
 # 不删除，下一轮继续在同一 worktree 中修改
 ```
 
-**V2 考虑:** 如果 agent-worktree 不能满足需求 (如需要更细粒度的控制)，再考虑自建轻量管理器。
+**容错: `wt` 命令失败时回退到原生 git [M-04]:**
+
+```bash
+worktree_create() {
+  local branch="$1"
+  # 优先使用 agent-worktree
+  if command -v wt >/dev/null 2>&1; then
+    wt new "$branch" && return 0
+    echo "WARN: wt command failed, falling back to native git"
+  fi
+  # 回退: 原生 git worktree
+  local wt_dir=".kanban/worktrees/$branch"
+  git worktree add "$wt_dir" -b "$branch" HEAD
+}
+
+worktree_merge() {
+  local branch="$1"
+  if command -v wt >/dev/null 2>&1; then
+    wt merge -d && return 0
+  fi
+  # 回退: 原生 git merge
+  git checkout main && git merge --squash "$branch" && git branch -D "$branch"
+  git worktree prune
+}
+
+# 系统初始化检查
+check_prerequisites() {
+  command -v jq >/dev/null 2>&1 || { echo "ERROR: jq required"; exit 1; }
+  command -v git >/dev/null 2>&1 || { echo "ERROR: git required"; exit 1; }
+  command -v wt >/dev/null 2>&1 || echo "INFO: agent-worktree not installed, using native git worktree"
+}
+```
 
 ---
 
-## 四、完整执行流程 (修订版)
+### 3.12 并行调度器 [新增 H-02]
+
+inbox.md 需求 2 的核心是"支持多个Agent并行执行"。以下设计并行调度机制:
+
+```
+┌────────────────────────────────────────────┐
+│             并行调度器 (Scheduler)           │
+│                                            │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐│
+│  │ TASK-001 │  │ TASK-002 │  │ TASK-003 ││
+│  │ Execute  │  │ Plan     │  │ Pending  ││
+│  │ Agent-A  │  │ Agent-B  │  │ (waiting)││
+│  └──────────┘  └──────────┘  └──────────┘│
+│                                            │
+│  调度策略:                                   │
+│  - max_parallel: 3  (最大并行数)             │
+│  - 依赖检查: TASK-003 depends_on TASK-001   │
+│  - 资源锁: 同一文件不可同时写入              │
+│  - 轮询: 每 N 秒检查任务状态                │
+└────────────────────────────────────────────┘
+```
+
+**任务依赖声明:**
+
+```json
+// tasks/TASK-003.json
+{
+  "id": "TASK-003",
+  "depends_on": ["TASK-001"],
+  "status": "pending"
+  // TASK-001 完成后 TASK-003 才能开始
+}
+```
+
+**调度逻辑:**
+
+```bash
+# 调度器主循环 (由 Skill 的 /kanban run-all 命令触发)
+scheduler_run() {
+  local max_parallel=$(jq -r '.max_parallel // 3' .kanban/config.json)
+
+  while has_pending_or_active_tasks; do
+    local active=$(count_active_tasks)
+
+    # 尝试启动新任务
+    if [ "$active" -lt "$max_parallel" ]; then
+      for task_file in .kanban/tasks/TASK-*.json; do
+        local task_id=$(jq -r '.id' "$task_file")
+        local status=$(jq -r '.status' "$task_file")
+
+        if [ "$status" = "pending" ] && dependencies_met "$task_id"; then
+          launch_task "$task_id"  # 启动新Agent (后台)
+          active=$((active + 1))
+          [ "$active" -ge "$max_parallel" ] && break
+        fi
+      done
+    fi
+
+    # 等待任一活跃任务完成
+    wait_for_task_completion
+    process_completed_tasks
+  done
+}
+
+# 依赖检查
+dependencies_met() {
+  local task_id="$1"
+  local deps=$(jq -r '.depends_on // [] | .[]' ".kanban/tasks/${task_id}.json")
+  for dep in $deps; do
+    local dep_status=$(jq -r '.status' ".kanban/tasks/${dep}.json")
+    [ "$dep_status" != "archived" ] && return 1
+  done
+  return 0
+}
+
+# 文件级冲突检测 (两个Agent不能同时修改同一文件)
+check_file_conflict() {
+  local task1="$1" task2="$2"
+  local files1=$(jq -r '.worktree.branch' ".kanban/tasks/${task1}.json")
+  local files2=$(jq -r '.worktree.branch' ".kanban/tasks/${task2}.json")
+  # 不同 worktree = 不同分支 = 无冲突
+  [ "$files1" != "$files2" ] && return 0
+  return 1  # 同一分支，需串行
+}
+```
+
+**并行调度配置:**
+
+```json
+// config.json
+{
+  "scheduler": {
+    "max_parallel": 3,
+    "poll_interval_seconds": 30,
+    "conflict_strategy": "serialize"  // serialize (串行等) 或 notify (通知用户)
+  }
+}
+```
+
+**MVP 并行策略:**
+- MVP: 支持 2-3 个任务同时在不同 worktree 中运行
+- 每个任务独立 worktree = 天然文件隔离
+- index.json 串行更新 (由调度器独占写入)
+- V2: 增加更精细的资源调度和优先级队列
+
+---
+
+## 四、完整执行流程 (v3)
 
 ```
 1. 用户通过 Skill 创建任务
    → /kanban create "实现用户登录功能"
 
 2. 系统创建 tasks/TASK-001.json，分配 ID
-   → 初始化 token_budget, phase_lock = "plan"
+   → 初始化 token_budget, phase_lock = "plan", max_iterations = 6
 
-3. Plan 阶段:
-   → wt new feature/TASK-001-login (创建 worktree)
+3. Plan 阶段 (3.1):
+   → worktree_create feature/TASK-001-login (wt或原生git)
    → 框架检查: eslint? jest? → 通过/提示安装
    → planner Agent 分析需求 → 产出 requirements.md
    → 产出 task_breakdown.json (结构化，含子任务状态)
    → Guard: 产物完整? 框架就绪? → 通过
 
-4. Execute 阶段:
+4. Execute 阶段 (3.2):
    → executor Agent 在 worktree 中编码
    → 每完成子任务更新 task_breakdown.json
-   → 编写测试 → 运行测试 → 提交代码
-   → 产出 self_review.md
-   → Guard: 代码已提交? 测试已运行? → 通过
+   → 编写单元测试 → 编写集成测试 → 运行测试 → 提交代码
+   → 产出 3 个复盘文档 [修订 M-03]:
+     → execution_summary.md (总体总结)
+     → execution_pitfalls.md (踩坑经验)
+     → execution_decisions.md (关键决策)
+   → Guard: 代码已提交? 单元测试通过? 集成测试通过? → 通过 [修订 L-03]
 
-5. Evaluate 阶段 (并行评估，交叉审核):
-   → code-reviewer: 代码审核 → 8.5分 → 不通过
-     → 报告含: 问题 + 改善建议 + 风险点
-   → qa: 测试 → 9.2分 → 通过
+5. Evaluate 阶段 (3.3) (全部4角色必须参与 [修订 H-03]):
+   → code-reviewer: 架构+代码规范审核 → 8.5分 → 不通过
+     → 报告含: 问题 + 改善建议 + 风险点 + architecture_issues
+   → qa: 测试审核 → 9.2分 → 通过
+     → 报告含: ... + missing_tests 清单
    → pm: 需求验收 → 9.0分 → 通过
+     → 报告含: ... + extended_requirements
    → designer: (如适用) 交互评审
-   → Guard: 所有角色已评分? 报告含改善建议+风险点?
+     → 报告含: ... + visual_score + interaction_score
+   → Guard: 全部4角色已评分? 报告含角色特有字段?
 
-6. 自迭代判断:
-   → code-reviewer 8.5分 (≥7.0，无架构问题) → 热迭代
-   → 回到 Execute (保留 worktree 和现有代码)
+6. 自迭代判断 [修订 H-04/M-01]:
+   → code-reviewer 8.5分 (不通过)
+   → iteration(1) < max_iterations(6)? → 是 → 继续
+   → 问题仅是代码质量? 上一轮 Plan 产物仍有效?
+     → 是 → 热迭代 (回到 Execute, 保留 worktree)
+     → 否 → 全量迭代 (回到 Plan)
    → 归档本轮报告到 reports/TASK-001/iteration-1/
-   → 检查 Token 预算: 120K/500K → 继续
 
 7. 第二轮 Execute → Evaluate:
    → code-reviewer: 9.1分 → 通过
+   → 全部角色通过 → 进入用户决策
 
-8. 全部通过 → 用户决策:
-   → 通知用户: "TASK-001 全部评估通过，请审核验收"
-   → 用户确认 → wt merge -d 合并到主干
+8. 用户决策 [修订 H-03 通知]:
+   → 终端输出 + 写入 .kanban/notifications/ → 通知用户
+   → 用户确认 → worktree_merge 合并到主干
    → 归档任务:
      → 汇总复盘经验
      → 更新 agents/*.md
      → 生成 skills/evolved/*.md
      → 移入 archive/
+
+9. 并行场景 [修订 H-02]:
+   → /kanban run-all → 调度器同时运行 TASK-001 和 TASK-002
+   → 各自独立 worktree，互不干扰
+   → TASK-003 depends_on TASK-001 → 等 TASK-001 归档后自动启动
 ```
 
 ---
@@ -840,69 +956,59 @@ wt merge -d  # squash 合并并删除 worktree
 
 **MVP 总工时: 11-15天**
 
-### 5.2 项目结构
+### 5.2 项目结构 (MVP — 纯 Skill + Bash)
 
 ```
 multi-agent-kanban/
-├── SKILL.md                         # Skill 入口 (用户 /kanban 命令)
-├── CLAUDE.md                        # 项目级配置
-├── package.json                     # npm 包配置
-├── src/
-│   ├── adapter/                     # Agent 引擎抽象层 [新增]
-│   │   ├── interface.ts             # AgentAdapter 接口定义
-│   │   ├── claude-code.ts           # Claude Code 适配器
-│   │   ├── open-code.ts             # OpenCode 适配器
-│   │   ├── hermes-agent.ts          # Hermes Agent 适配器
-│   │   └── mock.ts                  # 测试用 Mock 适配器
-│   ├── kanban/
-│   │   ├── board.ts                 # 看板索引管理 (index.json)
-│   │   ├── task.ts                  # 任务管理 (tasks/*.json)
-│   │   └── agent-registry.ts        # Agent 角色注册表
-│   ├── workflow/
-│   │   ├── engine.ts                # 流程引擎 (FSM)
-│   │   ├── guard.ts                 # 约束检查器 (含报告字段验证)
-│   │   ├── recovery.ts              # 崩溃恢复 [新增]
-│   │   ├── budget.ts                # Token 预算控制 [新增]
-│   │   ├── phases/
-│   │   │   ├── plan.ts
-│   │   │   ├── execute.ts
-│   │   │   ├── evaluate.ts
-│   │   │   └── archive.ts           # 含 skills 演化 [增强]
-│   │   └── self-improve.ts          # 热/全量迭代策略 [增强]
-│   ├── worktree/
-│   │   └── manager.ts               # 调用 agent-worktree CLI
-│   ├── evaluator/
-│   │   ├── objective-scorer.ts       # 客观指标评分 (MVP核心) [新增]
-│   │   ├── llm-scorer.ts            # LLM 主观评分 (V2)
-│   │   ├── code-reviewer.ts
-│   │   ├── qa.ts
-│   │   ├── pm.ts
-│   │   └── designer.ts
-│   ├── skills-evolution/            # Skills 迭代模块 [新增]
-│   │   ├── analyzer.ts              # 分析复盘文档，提取经验
-│   │   └── generator.ts             # 生成改进后的 Agent prompt
-│   ├── agents/
-│   │   ├── prompts/
-│   │   │   ├── planner.md
-│   │   │   ├── executor.md
-│   │   │   ├── code-reviewer.md     # 严格审核风格 prompt
-│   │   │   ├── qa.md
-│   │   │   ├── pm.md
-│   │   │   └── designer.md
-│   │   └── executor.ts
-│   └── cli/
-│       └── index.ts                 # CLI 入口
+├── SKILL.md                         # Skill 入口 (/kanban 命令响应)
+├── CLAUDE.md                        # 项目级配置 (max_parallel, scoring 等默认值)
+├── package.json                     # npm 包配置 (仅声明 scripts 和依赖 jq)
+│
+├── lib/                             # Bash 核心逻辑
+│   ├── kanban.sh                    # 看板 CRUD: create_task, move_task, list_tasks
+│   ├── workflow.sh                  # FSM 状态机: transition, validate_phase
+│   ├── guard.sh                     # 约束检查: isValidTransition, validate_report
+│   ├── evaluator.sh                 # 评估调度: run_evaluations, score_check
+│   ├── worktree.sh                  # Git Worktree: worktree_create, worktree_merge
+│   ├── scheduler.sh                 # 并行调度: scheduler_run, check_conflict
+│   ├── recovery.sh                  # 崩溃恢复: recover_task, history_rollback
+│   └── self_improve.sh              # 自迭代: hot_iteration, full_iteration
+│
+├── agents/                          # Agent 角色定义
+│   ├── planner.md                   # 规划 Agent prompt
+│   ├── executor.md                  # 执行 Agent prompt
+│   ├── code-reviewer.md             # 代码审核 prompt (严格风格)
+│   ├── qa.md                        # QA 测试 prompt
+│   ├── pm.md                        # 产品验收 prompt
+│   └── designer.md                  # 交互/视觉评审 prompt
+│
 ├── templates/
-│   ├── workflow.json                # 默认流程模板
-│   ├── agents/                      # Agent 配置模板
-│   ├── reports/                     # 报告模板 (含改善建议+风险点)
-│   └── config.json                  # 默认项目配置
-└── tests/
-    ├── workflow/
-    ├── adapter/                     # Adapter 测试
-    ├── evaluator/
-    └── recovery/                    # 崩溃恢复测试
+│   ├── workflow.json                # 默认流程模板 (FSM 定义)
+│   ├── config.json                  # 默认项目配置
+│   └── reports/                     # 角色专属报告模板
+│       ├── code-reviewer.json       # 必填: architecture_issues, code_quality_score
+│       ├── qa.json                  # 必填: missing_tests, test_pass_rate
+│       ├── pm.json                  # 必填: extended_requirements, biz_coverage
+│       └── designer.json            # 必填: visual_score, interaction_score
+│
+├── tests/                           # Bash 测试 (bats-core)
+│   ├── kanban.bats
+│   ├── workflow.bats
+│   ├── guard.bats
+│   └── scheduler.bats
+│
+└── docs/                            # 内嵌文档 (Self-improve 产物)
+    ├── execution_summary.md         # 执行总结
+    ├── execution_pitfalls.md        # 踩坑记录
+    └── execution_decisions.md       # 关键决策记录
 ```
+
+**设计要点:**
+- MVP 零编译链: 所有逻辑在 `.sh` + `.md` + `.json` 中，`jq` 是唯一外部依赖
+- `lib/` 按功能拆分，每个 `.sh` 文件对应一个核心模块
+- `agents/` 存放纯 prompt 文件，SubAgent 启动时加载对应 `.md`
+- `templates/reports/` 包含角色专属必填字段定义，Guard 据此验证
+- 运行时产物 (`tasks/`, `reports/`, `progress/`) 由 kanban.sh 在项目根目录动态创建
 
 ---
 
@@ -941,21 +1047,98 @@ inbox.md 提到"AI会出现概率性脱离流程规范执行":
 
 - Skill → Bash → JSON 文件 是最短路径
 - 避免引入 TypeScript 编译链的额外复杂度
-- 后续如有性能需求再引入 CLI 工具
 - agent-worktree 已经是 CLI 工具，Skill 直接调用 `wt` 命令即可
+- jq 是唯一的系统依赖，几乎 everywhere 可用
 
 ---
 
-## 七、风险与缓解 (修订版)
+## 七、Part B — V2 演进路线图 [修订 H-01/M-06]
+
+MVP (Part A) 验证核心流程后，V2 阶段引入以下演进:
+
+### 7.1 TypeScript CLI 工具
+
+当 Skill + Bash 的 FSM 逻辑变得难以维护时，迁移到编译型 CLI:
+
+```
+SKILL.md → npx multi-agent-kanban <command> → src/cli/index.ts
+```
+
+引入时机: 当 Guard/FSM 逻辑超过 ~200 行 Bash 时。
+
+### 7.2 TypeScript CLI 项目结构 (V2)
+
+当 MVP 验证可行后，迁移到 TypeScript 编译型 CLI:
+
+```
+multi-agent-kanban/                  # V2 版本
+├── src/
+│   ├── adapter/
+│   │   ├── interface.ts             # AgentAdapter 接口定义
+│   │   ├── claude-code.ts           # Claude Code 适配器
+│   │   ├── open-code.ts             # OpenCode 适配器
+│   │   └── hermes-agent.ts          # Hermes Agent 适配器
+│   ├── kanban/
+│   │   ├── board.ts                 # 看板索引管理
+│   │   └── task.ts                  # 任务管理
+│   ├── workflow/
+│   │   ├── engine.ts                # FSM 流程引擎
+│   │   ├── guard.ts                 # 约束检查器
+│   │   └── recovery.ts              # 崩溃恢复
+│   ├── evaluator/
+│   │   ├── scorer.ts                # 统一评分 (客观 + 主观)
+│   │   └── roles/                   # 角色评估器
+│   └── cli/
+│       └── index.ts                 # CLI 入口
+└── tests/
+```
+
+迁移策略: `lib/*.sh` → `src/*.ts` 逐一迁移，Bash 函数签名作为 TypeScript 接口约束。
+
+### 7.3 Agent Adapter 多引擎抽象
+
+MVP 只支持 Claude Code。V2 引入统一接口:
+
+```
+AgentAdapter interface
+  ├── ClaudeCodeAdapter
+  ├── OpenCodeAdapter
+  └── HermesAgentAdapter
+```
+
+### 7.4 高级调度
+
+MVP 支持基本并行 (max_parallel + 简单依赖)。V2 增加:
+- 优先级队列
+- 资源感知调度 (根据文件大小/复杂度分配Agent)
+- 动态并行度调整
+
+### 7.5 LLM 主观评分
+
+MVP 纯客观指标。V2 引入 LLM 主观评分:
+- 权重: 客观 50% + 主观 50%
+- 交叉评估强制使用不同 session
+- V3: 自适应权重校准
+
+---
+
+## 八、风险与缓解 (v3 修订版)
 
 | 风险 | 影响 | 缓解措施 | 状态 |
 |------|------|---------|------|
 | LLM 评估评分不一致 | 评估结果不稳定 | MVP纯客观指标，V2逐步引入LLM主观 | ✅ 已缓解 |
-| 多Agent合并冲突 | 代码丢失 | 冲突检测 + 自动 rebase + 失败通知 | ✅ 已有 |
-| Token成本过高 | 经济不可行 | 预算上限 + 阶段预算 + 提前终止 | ✅ 已缓解 [R-10] |
+| 多Agent合并冲突 | 代码丢失 | 不同worktree天然隔离 + rebase + 失败通知 | ✅ 已有 |
+| Token成本过高 | 经济不可行 | 预算上限 + 阶段预算 + 暂停等用户决策 | ✅ 已缓解 |
 | 长迭代上下文丢失 | Agent遗忘早期信息 | Fresh Context + progress.txt | ✅ 已有 |
-| 流程过度僵化 | 合理跳过被阻止 | 用户 override + 热迭代跳过 Plan | ✅ 已缓解 |
-| Agent执行崩溃 | 任务卡死 | 超时检测 + 自动重试 + 状态恢复 [R-06] | ✅ 已缓解 |
-| 评估自我放水 | 评分虚高 | 交叉评估 + 客观为主 + 分离prompt [F-04] | ✅ 已缓解 |
-| 并发写入冲突 | 数据不一致 | 每任务独立文件 [F-03] | ✅ 已解决 |
-| Skill与TS架构断层 | 无法落地 | MVP纯Skill方案 [F-01] | ✅ 已解决 |
+| 流程过度僵化 | 合理跳过被阻止 | 用户 override + 热迭代(Guard检查Plan产物有效) | ✅ 已缓解 |
+| Agent执行崩溃 | 任务卡死 | 超时检测 + 自动重试 + 状态恢复 + kanban recover | ✅ 已缓解 |
+| 评估自我放水 | 评分虚高 | 交叉评估 + 纯客观指标(主) + 分离prompt | ✅ 已缓解 |
+| 并发写入冲突 | 数据不一致 | 每任务独立文件 + 调度器独占写index.json | ✅ 已解决 |
+| MVP落地路径不清 | 无法开工 | 纯Skill方案确定，CLI移至V2 [H-01] | ✅ 已解决 |
+| 并行执行缺失 | 核心功能不全 | 增加并行调度器 [H-02] | ✅ 已解决 |
+| 评估角色跳过违规 | 违反需求 | 不可跳过，Token不足暂停通知用户 [H-03] | ✅ 已解决 |
+| 迭代轮次不一致 | 5轮vs6轮 | max_iterations=6 [H-04] | ✅ 已解决 |
+| wt命令失败 | 系统卡住 | 回退到原生git worktree [M-04] | ✅ 已解决 |
+| 引擎不可用 | 任务卡死 | 初始化检查 + 不可用时直接报错 [M-05] | ✅ 已缓解 |
+| 通知机制缺失 | 用户不知道 | MVP: 终端输出 + notifications文件 [L-02] | ✅ 已缓解 |
+| 测试类型未区分 | Guard不精确 | unit_tests_pass + integration_tests_pass [L-03] | ✅ 已解决 |

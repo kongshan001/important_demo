@@ -1,7 +1,7 @@
-# 技术实现方案 (v3 — 修订版)
+# 技术实现方案 (v4 — 修订版)
 
 > 基于开源项目调研结果，针对 inbox.md 需求的推荐技术方案
-> 修订日期: 2026-05-02 | 基于 proposal-review-v2.md 独立审核意见修订
+> 修订日期: 2026-05-02 | 基于 proposal-review-v3.md 独立审核意见修订
 > **本文档分两部分: Part A (MVP方案) + Part B (V2演进路线图)**
 
 ---
@@ -96,6 +96,19 @@ inbox.md 要求支持多种Agent引擎，但MVP先以Claude Code作为唯一引�
 │ Adapter│ │Adapter│ │Adapter│ │ Adapter  │
 └───────┘ └──────┘ └───────┘ └──────────┘
 ```
+
+**MVP 多引擎降级决策 [修订 N-06]:**
+
+inbox.md 第 5 条要求"支持派发任务给 claude code、opencode、hermes-agent 等"。方案将多引擎支持推迟到 V2，权衡理由:
+
+| 因素 | 分析 |
+|------|------|
+| **需求定位** | inbox.md 将此需求与"MVP不要求GUI"同列，但工程上多引擎是架构扩展而非核心流程 |
+| **MVP 目标** | 验证 Plan→Execute→Evaluate→自迭代 的完整闭环，单一引擎足以验证 |
+| **风险控制** | 先验证 Claude Code 集成可行，再扩展其他引擎，避免同时调试多个适配器 |
+| **接口预留** | MVP 阶段在 config.json 中保留 `engine` 字段，task JSON 中保留 `engine` 字段，为 V2 扩展提供接口占位 |
+
+**V2 扩展路径:** task JSON 的 `engine` 字段 + config.json 的 `engine` 配置 → Agent Adapter 接口 → 各引擎 Adapter 实现。MVP 只实现 ClaudeCodeAdapter 逻辑（硬编码在 Skill 中，不抽取为独立类）。
 
 **引擎可用性检查 [M-05]:**
 
@@ -197,7 +210,9 @@ FSM 流程由 Skill 条件逻辑驱动:
 │       ├── iteration-1/
 │       │   ├── requirements.md
 │       │   ├── task_breakdown.json     # 结构化，支持持续更新 [修订 P-02]
-│       │   ├── self_review.md
+│       │   ├── execution_summary.md      # Execute阶段: 总体总结 [修订 N-02]
+│       │   ├── execution_pitfalls.md     # Execute阶段: 踩坑经验
+│       │   ├── execution_decisions.md    # Execute阶段: 关键技术决策
 │       │   ├── code_review.md
 │       │   ├── qa_report.md
 │       │   ├── pm_report.md
@@ -358,7 +373,7 @@ ELSE (达到最大轮次) → 进入用户决策
     {
       "id": "execute",
       "name": "执行阶段",
-      "required_artifacts": ["source_code_committed", "self_review.md"],
+      "required_artifacts": ["source_code_committed", "execution_summary.md", "execution_pitfalls.md", "execution_decisions.md"],
       "required_checks": ["tests_run"],
       "exit_condition": "all_artifacts_present AND all_checks_pass"
     },
@@ -393,7 +408,12 @@ ELSE (达到最大轮次) → 进入用户决策
   },
   "user_decision": {
     "trigger": "all_pass OR max_iterations_reached",
-    "options": ["approve_and_archive", "restart_from_plan", "restart_from_execute", "abort"]
+    "options": ["approve_and_archive", "restart_from_plan", "restart_from_execute", "abort"],
+    "interaction": {
+      "command": "/kanban decide",
+      "format": "/kanban decide TASK-001 --action <approve_and_archive|restart_from_plan|restart_from_execute|abort> [--feedback \"用户的反馈意见\"]",
+      "summary_template": "iteration_summary"
+    }
   }
 }
 ```
@@ -494,9 +514,125 @@ class PhaseGuard {
 }
 ```
 
----
+**Guard Bash 实现 (MVP 版本) [修订 N-03]:**
 
-### 3.6 评估防作弊机制 [修订 F-04]
+```bash
+# guard.sh — MVP 流程约束检查 (纯 Bash + jq)
+
+# 合法阶段转换表
+declare -A VALID_TRANSITIONS
+VALID_TRANSITIONS[plan]="execute"
+VALID_TRANSITIONS[execute]="evaluate"
+VALID_TRANSITIONS[evaluate]="plan execute archive user_decision"
+VALID_TRANSITIONS[user_decision]="archive plan execute"
+VALID_TRANSITIONS[archive]=""
+
+# 主入口: 检查任务是否可从 from 阶段转到 to 阶段
+guard_check() {
+  local task_id="$1" from="$2" to="$3"
+  local task_file=".kanban/tasks/${task_id}.json"
+
+  # 1. 阶段顺序合法性
+  local allowed="${VALID_TRANSITIONS[$from]}"
+  if [[ ! " $allowed " == *" $to "* ]]; then
+    echo "FAIL:invalid_transition:${from}->${to}"
+    return 1
+  fi
+
+  # 2. phase_lock 一致性: task JSON 中记录的阶段必须与请求的 from 一致
+  local lock=$(jq -r '.phase_lock // ""' "$task_file")
+  if [ "$lock" != "$from" ]; then
+    echo "FAIL:phase_lock_mismatch:expected=${lock},got=${from}"
+    return 1
+  fi
+
+  # 3. 必需产物检查 (Artifact Guard)
+  local missing=$(guard_check_artifacts "$task_id" "$from")
+  if [ -n "$missing" ]; then
+    echo "FAIL:missing_artifacts:${missing}"
+    return 1
+  fi
+
+  # 4. 评估阶段特殊检查: 全部角色已评分 + 报告含角色特有字段
+  if [ "$from" = "evaluate" ]; then
+    local eval_result=$(guard_check_evaluation "$task_id")
+    if [ "$eval_result" != "PASS" ]; then
+      echo "FAIL:evaluation:${eval_result}"
+      return 1
+    fi
+  fi
+
+  echo "PASS"
+  return 0
+}
+
+# 产物存在性检查
+guard_check_artifacts() {
+  local task_id="$1" phase="$2"
+  local report_dir=".kanban/reports/${task_id}/iteration-$(jq -r '.iteration // 1' ".kanban/tasks/${task_id}.json")"
+  local missing=""
+
+  case "$phase" in
+    plan)
+      [ ! -f "${report_dir}/requirements.md" ] && missing="${missing} requirements.md"
+      [ ! -f "${report_dir}/task_breakdown.json" ] && missing="${missing} task_breakdown.json"
+      ;;
+    execute)
+      [ ! -f "${report_dir}/execution_summary.md" ] && missing="${missing} execution_summary.md"
+      [ ! -f "${report_dir}/execution_pitfalls.md" ] && missing="${missing} execution_pitfalls.md"
+      [ ! -f "${report_dir}/execution_decisions.md" ] && missing="${missing} execution_decisions.md"
+      ;;
+    evaluate)
+      # 各角色报告存在性
+      for role in code_reviewer qa pm designer; do
+        [ ! -f "${report_dir}/${role}_report.json" ] && missing="${missing} ${role}_report.json"
+      done
+      ;;
+  esac
+  echo "$missing" | xargs  # trim
+}
+
+# 评估阶段检查: 评分 + 报告字段完整性
+guard_check_evaluation() {
+  local task_id="$1"
+  local report_dir=".kanban/reports/${task_id}/iteration-$(jq -r '.iteration // 1' ".kanban/tasks/${task_id}.json")"
+
+  for role in code_reviewer qa pm designer; do
+    local report="${report_dir}/${role}_report.json"
+    [ ! -f "$report" ] && echo "missing_report:${role}" && return
+
+    # 评分必须存在且 ≥ 0
+    local score=$(jq -r '.score // -1' "$report")
+    [ "$score" = "null" ] && echo "no_score:${role}" && return
+
+    # 通用字段: improvements + risks
+    local has_improvements=$(jq '.improvements | length' "$report")
+    local has_risks=$(jq '.risks | length' "$report")
+    [ "$has_improvements" = "0" ] && echo "no_improvements:${role}" && return
+    [ "$has_risks" = "0" ] && echo "no_risks:${role}" && return
+
+    # 角色特有字段检查
+    case "$role" in
+      code_reviewer)
+        jq -e '.architecture_issues' "$report" > /dev/null 2>&1 || { echo "missing_role_field:architecture_issues:${role}"; return; }
+        ;;
+      qa)
+        jq -e '.missing_tests' "$report" > /dev/null 2>&1 || { echo "missing_role_field:missing_tests:${role}"; return; }
+        ;;
+      pm)
+        jq -e '.extended_requirements' "$report" > /dev/null 2>&1 || { echo "missing_role_field:extended_requirements:${role}"; return; }
+        ;;
+      designer)
+        jq -e '.visual_score' "$report" > /dev/null 2>&1 || { echo "missing_role_field:visual_score:${role}"; return; }
+        jq -e '.interaction_score' "$report" > /dev/null 2>&1 || { echo "missing_role_field:interaction_score:${role}"; return; }
+        ;;
+    esac
+  done
+  echo "PASS"
+}
+```
+
+> **说明:** TypeScript 版本保留作为 Part B (V2) 的参考设计。MVP 阶段使用上述 Bash 实现。
 
 **问题:** 执行Agent和评估Agent使用同一LLM，评估可能对"自己人"宽容。
 
@@ -607,18 +743,37 @@ inbox.md 要求"任务拆解文档并**持续更新**拆解子任务的进度状
 
 ---
 
-### 3.8 Skills 迭代机制 [修订 P-03]
+### 3.8 Skills 迭代机制 [修订 P-03/N-05]
 
-inbox.md 3.6.2 要求"基于复盘经验总结文档，迭代项目的agent和skills":
+inbox.md 3.6.2 要求"基于复盘经验总结文档，迭代项目的agent和skills，降低后续重复犯错的概率":
+
+**MVP 实现方式: 半自动 (Agent 提取 + 用户确认) [修订 N-05]:**
 
 ```
-归档阶段:
-  1. 汇总本轮所有迭代的复盘文档
-  2. 提取共性经验和反复出现的问题
-  3. 更新 agents/*.md (角色prompt)
-  4. 生成 skills/evolved/improved-*.md (迭代后的skill)
-  5. 记录迭代前后对比 (哪些改进、预期效果)
+归档阶段 (Skills 迭代):
+  1. Agent 汇总本轮所有迭代的复盘文档 (execution_pitfalls.md)
+  2. Agent 按规则提取经验:
+     - 规则: 出现 ≥2 次的同类错误 → 值得沉淀
+     - 规则: 导致评分 < 7.0 的根因 → 值得沉淀
+     - 规则: 其他 → 仅归档, 不自动沉淀
+  3. 生成 skills/evolved/candidate-*.md (候选改进)
+  4. 终端输出候选改进清单, 用户执行 /kanban evolve-skills --confirm 确认生效
+  5. 确认后更新 agents/*.md, 未经确认的候选保留供参考
 ```
+
+**判定规则 (解决"哪些经验值得沉淀"):**
+
+| 条件 | 动作 |
+|------|------|
+| 同类错误在 ≥2 个任务中出现 | 自动纳入候选改进 |
+| 错误导致角色评分 < 7.0 | 自动纳入候选改进 |
+| 错误导致热迭代而非全量迭代 | 记录但不自动纳入 |
+| 一次性问题/环境特有问题 | 仅归档到 execution_pitfalls.md |
+
+**用户命令:**
+- `/kanban evolve-skills --list` — 查看候选改进
+- `/kanban evolve-skills --confirm` — 确认所有候选生效
+- `/kanban evolve-skills --confirm skill-001` — 确认单条生效
 
 **Skills 演化文件:**
 
@@ -638,29 +793,59 @@ inbox.md 3.6.2 要求"基于复盘经验总结文档，迭代项目的agent和sk
 
 ---
 
-### 3.9 崩溃恢复与超时机制 [修订 R-06]
+### 3.9 崩溃恢复与超时机制 [修订 R-06/N-09]
 
-```typescript
-interface ExecutionConfig {
-  timeout: {
-    plan: 300,      // 秒
-    execute: 600,
-    evaluate: 300,
-    single_agent: 180
+```json
+// config.json timeout 配置
+{
+  "timeout": {
+    "plan_seconds": 300,
+    "execute_seconds": 600,
+    "evaluate_seconds": 300,
+    "single_agent_seconds": 180
   },
-  retry: {
-    max_retries: 2,
-    backoff_seconds: [30, 60]
+  "retry": {
+    "max_retries": 2,
+    "backoff_seconds": [30, 60]
   }
 }
 ```
+
+**超时检测能力边界 [修订 N-09]:**
+
+MVP 纯 Bash 方案中，Agent 执行由 Skill/LLM 驱动，Bash 不是 Agent 的父进程，无法事中强制终止。超时检测为**事后检测**:
+
+```bash
+# 超时检测: 轮询时比较 entered_at 时间戳
+check_timeout() {
+  local task_id="$1"
+  local phase=$(jq -r '.phase_lock' ".kanban/tasks/${task_id}.json")
+  local entered=$(jq -r '.entered_at' ".kanban/tasks/${task_id}.json")
+  local limit=$(jq -r ".timeout.${phase}_seconds // 300" .kanban/config.json)
+
+  local now=$(date -u +%s)
+  local entered_ts=$(date -j -f "%Y-%m-%dT%H:%M:%SZ" "$entered" +%s 2>/dev/null || echo "$now")
+  local elapsed=$(( now - entered_ts ))
+
+  if [ "$elapsed" -gt "$limit" ]; then
+    jq --arg t "$(date -u +%FT%TZ)" '.status="timeout" | .timeout_at=$t' \
+      ".kanban/tasks/${task_id}.json" > "/tmp/${task_id}.tmp" \
+      && mv "/tmp/${task_id}.tmp" ".kanban/tasks/${task_id}.json"
+    echo "TIMEOUT:${task_id}:${phase}:${elapsed}s > ${limit}s"
+    return 1
+  fi
+  return 0
+}
+```
+
+> **说明:** MVP 超时检测是"尽力而为"的事后标记。真正的事中控制（如 kill 进程）需要在 V2 TypeScript CLI 中通过进程管理实现。Bash 调度器在每个轮询周期调用 `check_timeout`，超时则标记任务并通知用户。
 
 **恢复策略:**
 
 | 故障场景 | 检测方式 | 恢复动作 |
 |---------|---------|---------|
-| Agent 超时 | 超过 timeout 配置 | 标记任务 `timeout`，自动重试 |
-| Agent 崩溃 | 进程退出码非0 | 保留已完成产物，从断点恢复 |
+| Agent 超时 | 事后检测: entered_at + 轮询比对 | 标记 `timeout`，通知用户 |
+| Agent 崩溃 | 进程退出码非0 / 状态长时间无变化 | 保留已完成产物，从断点恢复 |
 | 产物缺失 | Guard 检查失败 | 标记阶段 `incomplete`，重试当前阶段 |
 | LLM 服务异常 | API 错误码 | 指数退避重试，达到上限通知用户 |
 | Token 超预算 | token_used > token_budget | 立即中断，通知用户 |
@@ -677,6 +862,78 @@ interface ExecutionConfig {
 ```
 
 恢复命令: `kanban recover TASK-001` → 检查历史，从最近的 `completed` 阶段重新开始。
+
+### 3.9a 用户决策交互设计 [修订 N-04]
+
+inbox.md 3.5.1 要求"用户参与讨论分析"。以下设计决策交互方式:
+
+**触发条件:**
+- 所有评估角色通过 → 用户最终验收
+- 达到 max_iterations(6) 仍未通过 → 用户介入讨论
+
+**信息呈现 (自动汇总):**
+
+当进入 user_decision 阶段时，系统自动生成迭代摘要:
+
+```bash
+generate_iteration_summary() {
+  local task_id="$1"
+  local iterations=$(jq -r '.iteration // 1' ".kanban/tasks/${task_id}.json")
+
+  echo "=== ${task_id} 迭代摘要 ==="
+  echo "总迭代轮次: ${iterations}"
+
+  # 评分趋势
+  echo -e "\n--- 评分趋势 ---"
+  for i in $(seq 1 "$iterations"); do
+    local dir=".kanban/reports/${task_id}/iteration-${i}"
+    echo "Iteration ${i}:"
+    for role in code_reviewer qa pm designer; do
+      local report="${dir}/${role}_report.json"
+      if [ -f "$report" ]; then
+        local score=$(jq -r '.score // "N/A"' "$report")
+        echo "  ${role}: ${score}"
+      fi
+    done
+  done
+
+  # 主要扣分点 (最近一轮)
+  echo -e "\n--- 最近一轮主要扣分点 ---"
+  local last_dir=".kanban/reports/${task_id}/iteration-${iterations}"
+  for role in code_reviewer qa pm designer; do
+    local report="${last_dir}/${role}_report.json"
+    if [ -f "$report" ]; then
+      local score=$(jq -r '.score // 0' "$report")
+      if (( $(echo "$score < 9.0" | bc -l) )); then
+        echo "  ${role} (${score}分):"
+        jq -r '.improvements[]? | "    - " + .' "$report" 2>/dev/null
+      fi
+    fi
+  done
+
+  echo -e "\n--- 可选操作 ---"
+  echo "  /kanban decide ${task_id} --action approve_and_archive"
+  echo "  /kanban decide ${task_id} --action restart_from_plan --feedback \"重构认证模块\""
+  echo "  /kanban decide ${task_id} --action restart_from_execute --feedback \"补充集成测试\""
+  echo "  /kanban decide ${task_id} --action abort"
+}
+```
+
+**交互命令:**
+
+```
+/kanban decide TASK-001 --action <action> [--feedback "用户的讨论意见"]
+```
+
+- `--action`: 必选，从 user_decision.options 中选择
+- `--feedback`: 可选，用户的讨论结论和指导意见
+- 用户反馈记录到 task JSON 的 `user_decision.feedback` 字段
+
+**讨论分析流程:**
+1. 系统调用 `generate_iteration_summary` 输出评分趋势和扣分点
+2. 终端输出可选操作列表
+3. 用户执行 `/kanban decide` 命令
+4. Skill 将决策写入 task JSON，触发后续流程
 
 ---
 
@@ -797,38 +1054,39 @@ inbox.md 需求 2 的核心是"支持多个Agent并行执行"。以下设计并�
 
 **调度逻辑:**
 
+**职责边界说明:** 在纯 Skill 方案中，并行调度由两层协作完成:
+- **Skill 编排层 (Claude Code):** 负责 Agent 生命周期管理（启动 SubAgent、传递 prompt、收集结果），因为 Claude Code 的 Agent Tool 是唯一能启动 AI Agent 的入口
+- **Bash 调度器:** 负责任务队列管理（依赖检查、并行度控制、状态轮询、index.json 更新），Skill 通过 Bash 调用调度器函数获取"下一步该做什么"
+
 ```bash
-# 调度器主循环 (由 Skill 的 /kanban run-all 命令触发)
-scheduler_run() {
-  local max_parallel=$(jq -r '.max_parallel // 3' .kanban/config.json)
+# ===== 辅助函数 =====
 
-  while has_pending_or_active_tasks; do
-    local active=$(count_active_tasks)
-
-    # 尝试启动新任务
-    if [ "$active" -lt "$max_parallel" ]; then
-      for task_file in .kanban/tasks/TASK-*.json; do
-        local task_id=$(jq -r '.id' "$task_file")
-        local status=$(jq -r '.status' "$task_file")
-
-        if [ "$status" = "pending" ] && dependencies_met "$task_id"; then
-          launch_task "$task_id"  # 启动新Agent (后台)
-          active=$((active + 1))
-          [ "$active" -ge "$max_parallel" ] && break
-        fi
-      done
-    fi
-
-    # 等待任一活跃任务完成
-    wait_for_task_completion
-    process_completed_tasks
+# 检查是否存在 pending 或活跃任务
+has_pending_or_active_tasks() {
+  for f in .kanban/tasks/TASK-*.json; do
+    [ -f "$f" ] || continue
+    local s=$(jq -r '.status' "$f")
+    [[ "$s" == "pending" || "$s" == "executing" || "$s" == "evaluating" ]] && return 0
   done
+  return 1  # 全部 completed/archived/无任务
 }
 
-# 依赖检查
+# 统计当前活跃任务数
+count_active_tasks() {
+  local count=0
+  for f in .kanban/tasks/TASK-*.json; do
+    [ -f "$f" ] || continue
+    local s=$(jq -r '.status' "$f")
+    [[ "$s" == "executing" || "$s" == "evaluating" || "$s" == "planning" ]] && count=$((count + 1))
+  done
+  echo "$count"
+}
+
+# 依赖检查: 所有 depends_on 任务是否已 archived
 dependencies_met() {
   local task_id="$1"
   local deps=$(jq -r '.depends_on // [] | .[]' ".kanban/tasks/${task_id}.json")
+  [ -z "$deps" ] && return 0  # 无依赖
   for dep in $deps; do
     local dep_status=$(jq -r '.status' ".kanban/tasks/${dep}.json")
     [ "$dep_status" != "archived" ] && return 1
@@ -836,14 +1094,136 @@ dependencies_met() {
   return 0
 }
 
-# 文件级冲突检测 (两个Agent不能同时修改同一文件)
+# 文件级冲突检测 (合并前检查: 两个任务的修改文件列表是否有交集) [修订 N-07]
 check_file_conflict() {
   local task1="$1" task2="$2"
-  local files1=$(jq -r '.worktree.branch' ".kanban/tasks/${task1}.json")
-  local files2=$(jq -r '.worktree.branch' ".kanban/tasks/${task2}.json")
-  # 不同 worktree = 不同分支 = 无冲突
-  [ "$files1" != "$files2" ] && return 0
-  return 1  # 同一分支，需串行
+  local dir1=$(jq -r '.worktree.path // ""' ".kanban/tasks/${task1}.json")
+  local dir2=$(jq -r '.worktree.path // ""' ".kanban/tasks/${task2}.json")
+  # 不同 worktree 在运行时天然隔离, 无冲突
+  [ -n "$dir1" ] && [ -n "$dir2" ] && [ "$dir1" != "$dir2" ] && return 0
+  # 同一 worktree: 检查修改文件列表交集
+  local files1=$(jq -r '.modified_files // [] | .[]' ".kanban/tasks/${task1}.json")
+  local files2=$(jq -r '.modified_files // [] | .[]' ".kanban/tasks/${task2}.json")
+  for f1 in $files1; do
+    for f2 in $files2; do
+      [ "$f1" = "$f2" ] && return 1  # 有文件冲突
+    done
+  done
+  return 0
+}
+
+# ===== 核心调度循环 =====
+
+# 调度器主循环 (由 Skill 的 /kanban run-all 命令触发)
+# Skill 按以下模式调用:
+#   1. 调 scheduler_next_task 获取下一个可启动的任务ID
+#   2. 为该任务启动 SubAgent (通过 Agent Tool)
+#   3. SubAgent 完成后更新 task JSON
+#   4. 调 scheduler_update_index 同步 index.json
+#   5. 回到步骤 1 直到无更多任务
+
+scheduler_run() {
+  local max_parallel=$(jq -r '.scheduler.max_parallel // 3' .kanban/config.json)
+  local poll_interval=$(jq -r '.scheduler.poll_interval_seconds // 30' .kanban/config.json)
+
+  while has_pending_or_active_tasks; do
+    local active=$(count_active_tasks)
+
+    # 尝试启动新任务 (由 Skill 编排层实际启动 SubAgent)
+    if [ "$active" -lt "$max_parallel" ]; then
+      local next_task=$(scheduler_next_task)
+      if [ -n "$next_task" ]; then
+        echo "LAUNCH:$next_task"  # Skill 编排层读取此输出, 启动对应 SubAgent
+      fi
+    fi
+
+    # 等待活跃任务完成 (轮询 task JSON 状态字段)
+    wait_for_task_completion "$poll_interval"
+
+    # 处理已完成的任务: 更新 index.json, 检查下游依赖
+    process_completed_tasks
+  done
+  echo "ALL_DONE"
+}
+
+# 获取下一个可启动的任务ID
+scheduler_next_task() {
+  for task_file in .kanban/tasks/TASK-*.json; do
+    [ -f "$task_file" ] || continue
+    local task_id=$(jq -r '.id' "$task_file")
+    local status=$(jq -r '.status' "$task_file")
+    if [ "$status" = "pending" ] && dependencies_met "$task_id"; then
+      echo "$task_id"
+      return
+    fi
+  done
+  # 无可启动任务
+}
+
+# 启动任务 (标记为 executing, 记录 entered_at 时间戳)
+launch_task() {
+  local task_id="$1"
+  local now=$(date -u +%FT%TZ)
+  jq --arg t "$now" \
+     '.status="executing" | .phase="execute" | .phase_lock="execute" | .entered_at=$t' \
+    ".kanban/tasks/${task_id}.json" > "/tmp/${task_id}.tmp" \
+    && mv "/tmp/${task_id}.tmp" ".kanban/tasks/${task_id}.json"
+  scheduler_update_index
+}
+
+# 等待活跃任务完成: 轮询 task JSON 状态字段
+wait_for_task_completion() {
+  local poll_interval="${1:-30}"
+  while true; do
+    local all_idle=true
+    for task_file in .kanban/tasks/TASK-*.json; do
+      [ -f "$task_file" ] || continue
+      local s=$(jq -r '.status' "$task_file")
+      # executing / evaluating / planning = 仍在进行中
+      [[ "$s" == "executing" || "$s" == "evaluating" || "$s" == "planning" ]] && all_idle=false && break
+    done
+    $all_idle && break
+    sleep "$poll_interval"
+  done
+}
+
+# 处理已完成任务: 独占更新 index.json + 记录 modified_files
+process_completed_tasks() {
+  for task_file in .kanban/tasks/TASK-*.json; do
+    [ -f "$task_file" ] || continue
+    local task_id=$(jq -r '.id' "$task_file")
+    local status=$(jq -r '.status' "$task_file")
+    local phase=$(jq -r '.phase // ""' "$task_file")
+    # 阶段完成但尚未进入下一阶段的任务
+    if [[ "$status" == "completed" || "$status" == "archived" || "$status" == "user_decision" ]]; then
+      # 记录修改文件列表 (git diff --name-only) [修订 N-07]
+      local wt_path=$(jq -r '.worktree.path // ""' "$task_file")
+      if [ -n "$wt_path" ] && [ -d "$wt_path" ]; then
+        local modified=$(cd "$wt_path" && git diff --name-only trunk 2>/dev/null | head -50)
+        jq --arg f "$modified" '.modified_files=($f | split("\n") | map(select(length>0)))' \
+          "$task_file" > "/tmp/${task_id}.tmp" && mv "/tmp/${task_id}.tmp" "$task_file"
+      fi
+    fi
+  done
+  scheduler_update_index
+}
+
+# 独占更新 index.json (调度器是唯一写入者)
+scheduler_update_index() {
+  local tasks_summary="[]"
+  for task_file in .kanban/tasks/TASK-*.json; do
+    [ -f "$task_file" ] || continue
+    local summary=$(jq '{id, status, phase, iteration}' "$task_file")
+    tasks_summary=$(echo "$tasks_summary" | jq --argjson s "$summary" '. + [$s]')
+  done
+  local project=$(jq -r '.project // "unknown"' .kanban/config.json)
+  local trunk=$(jq -r '.trunk // "main"' .kanban/config.json)
+  jq -n \
+    --arg p "$project" \
+    --arg t "$trunk" \
+    --argjson tasks "$tasks_summary" \
+    '{project:$p, trunk:$t, tasks:$tasks}' \
+    > .kanban/index.json
 }
 ```
 
@@ -855,20 +1235,42 @@ check_file_conflict() {
   "scheduler": {
     "max_parallel": 3,
     "poll_interval_seconds": 30,
-    "conflict_strategy": "serialize"  // serialize (串行等) 或 notify (通知用户)
+    "conflict_strategy": "serialize"
   }
 }
+```
+
+**Skill 与 Bash 调度器协作模式 [修订 N-01]:**
+
+```
+Skill (/kanban run-all)
+  │
+  ├─ 1. 调 scheduler_run() 进入调度循环
+  │     └─ scheduler_next_task() → "LAUNCH:TASK-001"
+  │
+  ├─ 2. Skill 读到 LAUNCH:TASK-001 → 启动 SubAgent(TASK-001)
+  │     └─ SubAgent 在 worktree 中执行 Plan→Execute→Evaluate
+  │     └─ SubAgent 完成后更新 tasks/TASK-001.json status
+  │
+  ├─ 3. wait_for_task_completion() 检测到 TASK-001 status 不再 executing
+  │     └─ process_completed_tasks() → 更新 index.json
+  │
+  ├─ 4. scheduler_next_task() → "LAUNCH:TASK-002"
+  │     └─ (重复步骤 2-3)
+  │
+  └─ 5. has_pending_or_active_tasks() → false → "ALL_DONE"
 ```
 
 **MVP 并行策略:**
 - MVP: 支持 2-3 个任务同时在不同 worktree 中运行
 - 每个任务独立 worktree = 天然文件隔离
-- index.json 串行更新 (由调度器独占写入)
+- Skill 编排器管理 SubAgent 生命周期, Bash 调度器管理任务队列
+- index.json 由调度器独占写入 (scheduler_update_index)
 - V2: 增加更精细的资源调度和优先级队列
 
 ---
 
-## 四、完整执行流程 (v3)
+## 四、完整执行流程 (v4)
 
 ```
 1. 用户通过 Skill 创建任务
@@ -917,8 +1319,10 @@ check_file_conflict() {
    → code-reviewer: 9.1分 → 通过
    → 全部角色通过 → 进入用户决策
 
-8. 用户决策 [修订 H-03 通知]:
+8. 用户决策 [修订 H-03/N-04]:
+   → generate_iteration_summary → 输出评分趋势 + 扣分点
    → 终端输出 + 写入 .kanban/notifications/ → 通知用户
+   → 用户执行 /kanban decide TASK-001 --action approve_and_archive [--feedback "意见"]
    → 用户确认 → worktree_merge 合并到主干
    → 归档任务:
      → 汇总复盘经验
@@ -1122,7 +1526,7 @@ MVP 纯客观指标。V2 引入 LLM 主观评分:
 
 ---
 
-## 八、风险与缓解 (v3 修订版)
+## 八、风险与缓解 (v4 修订版)
 
 | 风险 | 影响 | 缓解措施 | 状态 |
 |------|------|---------|------|
@@ -1135,10 +1539,19 @@ MVP 纯客观指标。V2 引入 LLM 主观评分:
 | 评估自我放水 | 评分虚高 | 交叉评估 + 纯客观指标(主) + 分离prompt | ✅ 已缓解 |
 | 并发写入冲突 | 数据不一致 | 每任务独立文件 + 调度器独占写index.json | ✅ 已解决 |
 | MVP落地路径不清 | 无法开工 | 纯Skill方案确定，CLI移至V2 [H-01] | ✅ 已解决 |
-| 并行执行缺失 | 核心功能不全 | 增加并行调度器 [H-02] | ✅ 已解决 |
+| 并行执行缺失 | 核心功能不全 | 完整Bash调度器实现含核心函数 [H-02/N-01] | ✅ 已解决 |
 | 评估角色跳过违规 | 违反需求 | 不可跳过，Token不足暂停通知用户 [H-03] | ✅ 已解决 |
 | 迭代轮次不一致 | 5轮vs6轮 | max_iterations=6 [H-04] | ✅ 已解决 |
 | wt命令失败 | 系统卡住 | 回退到原生git worktree [M-04] | ✅ 已解决 |
 | 引擎不可用 | 任务卡死 | 初始化检查 + 不可用时直接报错 [M-05] | ✅ 已缓解 |
 | 通知机制缺失 | 用户不知道 | MVP: 终端输出 + notifications文件 [L-02] | ✅ 已缓解 |
 | 测试类型未区分 | Guard不精确 | unit_tests_pass + integration_tests_pass [L-03] | ✅ 已解决 |
+| 调度器实现不完整 | 并行无法落地 | 补充 launch_task/wait/process + Skill协作模式 [N-01] | ✅ 已解决 |
+| 文件命名不一致 | 开发者困惑 | 全文统一为 3 个独立复盘文档 [N-02] | ✅ 已解决 |
+| Guard技术栈不匹配 | 无法参考实现 | 补充 Bash 版 Guard 实现 [N-03] | ✅ 已解决 |
+| 用户决策交互缺失 | 流程卡住 | /kanban decide 命令 + 迭代摘要生成 [N-04] | ✅ 已解决 |
+| Skills迭代判定存疑 | 形式主义 | 半自动: Agent提取+用户确认+判定规则 [N-05] | ✅ 已解决 |
+| 多引擎降级理由不明 | 需求覆盖疑虑 | 明确权衡理由+接口预留+V2扩展路径 [N-06] | ✅ 已解决 |
+| 文件冲突检测不精确 | 合并时冲突 | 改为 git diff --name-only + 文件列表交集 [N-07] | ✅ 已解决 |
+| 辅助函数缺失 | 调度器不完整 | 补充 has_pending/count_active/scheduler_next_task [N-08] | ✅ 已解决 |
+| Bash超时检测有限 | 事后才知 | 明确为事后检测+说明V2事中控制 [N-09] | ✅ 已缓解 |

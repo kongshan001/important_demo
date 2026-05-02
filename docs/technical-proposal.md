@@ -151,9 +151,10 @@ check_engine() {
 │  - 文件存在性检查 (Guard)                     │
 │  ↓ 触发 Agent 执行                           │
 ├─────────────────────────────────────────────┤
-│  Claude Code Agent tool (SubAgent)           │
-│  - planner / executor / reviewer / qa / pm   │
-│  - 各角色通过 agents/*.md prompt 文件加载     │
+│  Claude Code 原生 Agent (subagent_type)      │
+│  - planner / executor / code-reviewer / qa   │
+│  - 各 Agent 有独立工具权限、模型、上下文      │
+│  - agents/*.md 使用 frontmatter 定义          │
 │  ↓ 操作文件系统                              │
 ├─────────────────────────────────────────────┤
 │  文件系统 (项目根/.kanban/)                    │
@@ -1377,13 +1378,13 @@ Skill (/kanban run-all)
 │   ├── recovery.sh                  # 崩溃恢复: recover_task, history_rollback
 │   └── self_improve.sh              # 自迭代: hot_iteration, full_iteration
 │
-├── agents/                          # Agent 角色定义
-│   ├── planner.md                   # 规划 Agent prompt
-│   ├── executor.md                  # 执行 Agent prompt
-│   ├── code-reviewer.md             # 代码审核 prompt (严格风格)
-│   ├── qa.md                        # QA 测试 prompt
-│   ├── pm.md                        # 产品验收 prompt
-│   └── designer.md                  # 交互/视觉评审 prompt
+├── agents/                          # Agent 角色定义 (Claude Code 原生格式)
+│   ├── planner.md                   # frontmatter: tools, model, skills 等
+│   ├── executor.md                  # 执行 Agent (可限制只读+执行工具)
+│   ├── code-reviewer.md             # 代码审核 (model: opus, 严格风格)
+│   ├── qa.md                        # QA 测试
+│   ├── pm.md                        # 产品验收
+│   └── designer.md                  # 交互/视觉评审
 │
 ├── templates/
 │   ├── workflow.json                # 默认流程模板 (FSM 定义)
@@ -1421,8 +1422,61 @@ project-root/
 - 运行时状态 `.kanban/` 在项目根目录 (由 kanban.sh 从 templates/ 初始化)
 - SKILL.md 中通过 `source "$(dirname "$0")/lib/kanban.sh"` 加载 Bash 模块
 - MVP 零编译链: 所有逻辑在 `.sh` + `.md` + `.json` 中，`jq` 是唯一外部依赖
-- `agents/` 存放纯 prompt 文件，SubAgent 启动时加载对应 `.md`
 - `templates/reports/` 包含角色专属必填字段定义，Guard 据此验证
+
+**Agent 定义: 使用 Claude Code 原生 agents/ 机制**
+
+agents/ 下的文件使用 Claude Code 标准 Agent 定义格式 (YAML frontmatter + Markdown 正文)，而非自定义 prompt 文件。这样可以利用原生能力:
+
+```markdown
+# agents/code-reviewer.md 示例
+---
+name: code-reviewer
+description: 代码质量审核Agent，负责架构审核、代码规范审核、评分
+model: opus
+tools: Read, Grep, Glob, Bash
+disallowedTools: Write, Edit
+skills:
+  - kanban
+---
+
+你是一个严格的代码审核组长。你的职责是审核代码质量，产出审核报告。
+
+审核要求:
+- 检查代码架构是否合理
+- 检查代码规范是否遵守
+- 评分标准: ...
+(报告必须包含 score, improvements, risks, architecture_issues, code_style_violations 字段)
+```
+
+```markdown
+# agents/executor.md 示例
+---
+name: executor
+description: 代码执行Agent，负责编写业务代码、测试、自测
+model: sonnet
+tools: Read, Write, Edit, Bash, Grep, Glob
+skills:
+  - kanban
+---
+
+你是一个代码执行者。根据 planner 的规划文档编写代码...
+```
+
+**原生 Agent 机制带来的好处:**
+
+| 能力 | 原生 agents/ | 自建 prompt 文件 |
+|------|-------------|----------------|
+| 工具限制 | `tools: Read, Grep` 限制评估 Agent 只读 | 无法限制，继承全部工具 |
+| 模型选择 | 审核用 opus，执行用 sonnet | 无法指定 |
+| 技能预加载 | `skills: [kanban]` 自动注入上下文 | 需手动拼接 prompt |
+| 权限隔离 | `permissionMode: plan` | 无 |
+| 独立上下文 | 天然隔离，评估和执行互不干扰 | 需手动管理 |
+
+Skill 通过 Agent tool 的 `subagent_type` 参数调度这些原生 Agent:
+```
+Agent(subagent_type="code-reviewer", prompt="审核 TASK-001 的代码...")
+```
 
 ---
 

@@ -73,7 +73,7 @@ for lib in "$SKILL_DIR"/lib/*.sh; do source "$lib"; done
    iter=$(jq -r '.iteration // 1' .kanban/tasks/${task_id}.json)
    mkdir -p .kanban/reports/${task_id}/iteration-${iter}
    ```
-4. 使用 **planner Agent** (subagent_type="general-purpose") 执行规划:
+4. 使用 **planner Agent** (原生 `.claude/agents/planner.md`) 执行规划:
    - 传入任务上下文: task_id, title, description, worktree_path, report_dir, iteration
    - Agent 读取项目结构，分析需求
    - 产出 `requirements.md` + `task_breakdown.json` 到 report_dir
@@ -94,7 +94,7 @@ for lib in "$SKILL_DIR"/lib/*.sh; do source "$lib"; done
    ```
 2. `workflow_transition "$task_id" "execute"`
 3. 读取 Plan 产物 (requirements.md, task_breakdown.json)
-4. 使用 **executor Agent** (subagent_type="general-purpose") 执行编码:
+4. 使用 **executor Agent** (原生 `.claude/agents/executor.md`) 执行编码:
    - 传入: task_id, title, description, worktree_path, report_dir, iteration
    - Agent 读取 requirements.md 和 task_breakdown.json
    - 在 worktree_path 中编码实现 + 测试
@@ -202,11 +202,14 @@ for lib in "$SKILL_DIR"/lib/*.sh; do source "$lib"; done
 
 ## Agent 调度规范
 
+Agent 定义在 `.claude/agents/` 目录，使用 Claude Code 原生 Agent 机制。
+每个 agent 的 YAML frontmatter 定义了 model、tools、disallowedTools。
+
 ### Planner 调度
 
 ```
 Agent(
-  subagent_type="general-purpose",
+  subagent_type="planner",
   mode="bypassPermissions",
   prompt: """
   你是 Planner Agent。任务信息:
@@ -228,7 +231,7 @@ Agent(
 
 ```
 Agent(
-  subagent_type="general-purpose",
+  subagent_type="executor",
   mode="bypassPermissions",
   prompt: """
   你是 Executor Agent。任务信息:
@@ -253,11 +256,11 @@ Agent(
 
 ### 评估 Agent 调度
 
-4 个评估 Agent 并行启动 (run_in_background=true):
+4 个评估 Agent 并行启动 (run_in_background=true)，每个使用原生 agent 名称:
 
 ```
 Agent(
-  subagent_type="general-purpose",
+  subagent_type="{role}",        # code-reviewer / qa / pm / designer
   run_in_background=true,
   prompt: """
   你是 {role} Agent。任务信息:
@@ -270,11 +273,12 @@ Agent(
   1. 读取 dispatch 文件: .kanban/dispatch/{task_id}-{role}.json
   2. 按照角色评分标准评估代码
   3. 将报告写入: {report_dir}/{role}_report.json
-
-  评分标准见: .claude/skills/kanban/agents/{role}.md
   """
 )
 ```
+
+注意: 评估类 Agent 在 `.claude/agents/` 定义中通过 `disallowedTools: [Write, Edit]`
+实现工具级只读约束，无需在调度时额外限制。
 
 ---
 

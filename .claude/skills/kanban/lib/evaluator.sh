@@ -2,6 +2,9 @@
 # evaluator.sh — 评估调度
 # 依赖: jq
 
+# zsh/bash glob 兼容
+setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
+
 KANBAN_DIR=".kanban"
 SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 

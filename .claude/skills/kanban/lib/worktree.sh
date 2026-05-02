@@ -2,6 +2,9 @@
 # worktree.sh — Git Worktree 管理 (wt + 原生 git 回退)
 # 依赖: git
 
+# zsh/bash glob 兼容
+setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
+
 KANBAN_DIR=".kanban"
 
 # 系统初始化检查

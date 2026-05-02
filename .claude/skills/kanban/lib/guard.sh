@@ -2,6 +2,9 @@
 # guard.sh — 三层流程约束检查 (Bash 3.2 兼容, 不使用 declare -A)
 # 依赖: jq
 
+# zsh/bash glob 兼容
+setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
+
 KANBAN_DIR=".kanban"
 
 # === 层1: Phase Gate — 合法阶段转换表 (case 语句替代 declare -A) ===

@@ -2,6 +2,9 @@
 # kanban.sh — 任务 CRUD 层
 # 依赖: jq, git
 
+# zsh/bash glob 兼容: 无匹配时不报错
+setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
+
 KANBAN_DIR=".kanban"
 SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -33,7 +36,7 @@ kanban_init() {
 # 生成下一个 TASK-NNN ID
 _next_task_id() {
   local max=0
-  for f in "$KANBAN_DIR"/tasks/TASK-*.json; do
+  for f in "$KANBAN_DIR"/tasks/TASK-*.json "$KANBAN_DIR"/archive/TASK-*.json; do
     [ -f "$f" ] || continue
     local num=$(basename "$f" .json | sed 's/TASK-//')
     [ "$num" -gt "$max" ] 2>/dev/null && max=$num
@@ -122,12 +125,12 @@ kanban_status() {
   for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
     [ -f "$task_file" ] || continue
     local id=$(jq -r '.id' "$task_file")
-    local status=$(jq -r '.status' "$task_file")
+    local task_status=$(jq -r '.status' "$task_file")
     local phase=$(jq -r '.phase // "—"' "$task_file")
     local iter=$(jq -r '.iteration' "$task_file")
     local engine=$(jq -r '.engine' "$task_file")
     local title=$(jq -r '.title' "$task_file" | head -c 30)
-    printf "%-12s %-12s %-12s %-5s %-8s %s\n" "$id" "$status" "$phase" "$iter" "$engine" "$title"
+    printf "%-12s %-12s %-12s %-5s %-8s %s\n" "$id" "$task_status" "$phase" "$iter" "$engine" "$title"
   done
 }
 
@@ -156,10 +159,10 @@ kanban_decide() {
 
   [ -z "$action" ] && { echo "ERROR: --action required"; return 1; }
 
-  local valid="approve_and_archive restart_from_plan restart_from_execute abort"
-  local found=0
-  for v in $valid; do [ "$v" = "$action" ] && found=1; done
-  [ "$found" = "0" ] && { echo "ERROR: invalid action '$action'. Valid: $valid"; return 1; }
+  case "$action" in
+    approve_and_archive|restart_from_plan|restart_from_execute|abort) ;;
+    *) echo "ERROR: invalid action '$action'. Valid: approve_and_archive restart_from_plan restart_from_execute abort"; return 1 ;;
+  esac
 
   local now=$(date -u +%FT%TZ)
   kanban_update_task "$task_id" \

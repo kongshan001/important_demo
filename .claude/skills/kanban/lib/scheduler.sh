@@ -2,6 +2,9 @@
 # scheduler.sh — 并行调度器
 # 依赖: jq
 
+# zsh/bash glob 兼容
+setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
+
 KANBAN_DIR=".kanban"
 
 # 检查是否存在 pending 或活跃任务
@@ -58,8 +61,8 @@ scheduler_next_task() {
   for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
     [ -f "$task_file" ] || continue
     local task_id=$(jq -r '.id' "$task_file")
-    local status=$(jq -r '.status' "$task_file")
-    if [ "$status" = "pending" ] && dependencies_met "$task_id"; then
+    local task_status=$(jq -r '.status' "$task_file")
+    if [ "$task_status" = "pending" ] && dependencies_met "$task_id"; then
       echo "$task_id"
       return
     fi
@@ -98,8 +101,8 @@ process_completed_tasks() {
   for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
     [ -f "$task_file" ] || continue
     local task_id=$(jq -r '.id' "$task_file")
-    local status=$(jq -r '.status' "$task_file")
-    case "$status" in
+    local task_status=$(jq -r '.status' "$task_file")
+    case "$task_status" in
       completed|archived|user_decision)
         local wt_path=$(jq -r '.worktree.path // ""' "$task_file")
         if [ -n "$wt_path" ] && [ -d "$wt_path" ]; then

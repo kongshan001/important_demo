@@ -2,6 +2,9 @@
 # recovery.sh — 崩溃恢复 + 超时检测
 # 依赖: jq
 
+# zsh/bash glob 兼容
+setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
+
 KANBAN_DIR=".kanban"
 
 # 恢复任务 (从 history 中找到最后一个 completed 阶段)
@@ -11,11 +14,11 @@ recover_task() {
 
   [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
 
-  local status=$(jq -r '.status' "$task_file")
+  local task_status=$(jq -r '.status' "$task_file")
   local phase_lock=$(jq -r '.phase_lock // ""' "$task_file")
 
   echo "=== Recovery: $task_id ==="
-  echo "Current status: $status, phase: $phase_lock"
+  echo "Current status: $task_status, phase: $phase_lock"
 
   # 找到最后一个 completed 的 history entry
   local last_completed=$(jq -r '[.history[] | select(.status=="completed")] | last.phase // "plan"' "$task_file")
@@ -78,10 +81,10 @@ recover_list_interrupted() {
   for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
     [ -f "$task_file" ] || continue
     local id=$(jq -r '.id' "$task_file")
-    local status=$(jq -r '.status' "$task_file")
-    case "$status" in
+    local task_status=$(jq -r '.status' "$task_file")
+    case "$task_status" in
       executing|evaluating|planning)
-        echo "  $id ($status)"
+        echo "  $id ($task_status)"
         recover_check_timeout "$id"
         ;;
     esac

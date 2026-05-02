@@ -2,6 +2,9 @@
 # self_improve.sh — 自迭代逻辑 + Skills 演化
 # 依赖: jq
 
+# zsh/bash glob 兼容
+setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
+
 KANBAN_DIR=".kanban"
 
 # 检查是否需要迭代

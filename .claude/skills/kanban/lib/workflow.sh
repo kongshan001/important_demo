@@ -2,6 +2,9 @@
 # workflow.sh — FSM 状态机
 # 依赖: guard.sh, kanban.sh
 
+# zsh/bash glob 兼容
+setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
+
 KANBAN_DIR=".kanban"
 
 # 加载配置
@@ -36,17 +39,25 @@ workflow_transition() {
   fi
 
   # 更新 task JSON
-  local status="$to_phase"
-  [ "$to_phase" = "plan" ] && status="planning"
-  [ "$to_phase" = "execute" ] && status="executing"
-  [ "$to_phase" = "evaluate" ] && status="evaluating"
+  local task_status="$to_phase"
+  [ "$to_phase" = "plan" ] && task_status="planning"
+  [ "$to_phase" = "execute" ] && task_status="executing"
+  [ "$to_phase" = "evaluate" ] && task_status="evaluating"
+
+  # 首次进入 plan 时递增 iteration (0 -> 1)
+  local jq_extra=""
+  local cur_iter=$(jq -r '.iteration' "$task_file")
+  if [ "$to_phase" = "plan" ] && [ "$cur_iter" = "0" ]; then
+    jq_extra='.iteration=1 | '
+    mkdir -p "$KANBAN_DIR/reports/${task_id}/iteration-1"
+  fi
 
   jq --arg phase "$to_phase" \
      --arg lock "$to_phase" \
-     --arg status "$status" \
+     --arg status "$task_status" \
      --arg now "$now" \
-     '.phase=$phase | .phase_lock=$lock | .status=$status | .entered_at=$now |
-      .history += [{"phase":$phase, "status":"entered", "entered_at":$now}]' \
+     "${jq_extra}.phase=\$phase | .phase_lock=\$lock | .status=\$status | .entered_at=\$now |
+      .history += [{\"phase\":\$phase, \"status\":\"entered\", \"entered_at\":\$now}]" \
     "$task_file" > "/tmp/${task_id}.tmp" \
     && mv "/tmp/${task_id}.tmp" "$task_file"
 

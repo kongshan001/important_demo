@@ -688,6 +688,89 @@ kanban_iteration_summary() {
   echo "  /kanban decide $task_id --action abort"
 }
 
+# 变更摘要 — 在 user_decision 阶段展示任务改动内容和文件链接
+# 输出 markdown 格式，包含文件路径链接和变更统计
+kanban_changes_summary() {
+  local task_id="$1"
+  local tf=$(task_file "$task_id")
+  [ ! -f "$tf" ] && { echo "ERROR: $task_id not found"; return 1; }
+
+  local wt_path=$(jq -r '.worktree.path // ""' "$tf")
+  local wt_branch=$(jq -r '.worktree.branch // ""' "$tf")
+  local trunk=$(jq -r '.trunk // "main"' "$KANBAN_DIR/config.json" 2>/dev/null || echo "main")
+  local iter=$(jq -r '.iteration // 1' "$tf")
+
+  echo "=== $task_id 变更摘要 ==="
+
+  # 1. Git commit 历史
+  if [ -n "$wt_path" ] && [ -d "$wt_path" ]; then
+    local commit_count=$(cd "$wt_path" && git log --oneline "${trunk}..HEAD" 2>/dev/null | wc -l | tr -d ' ')
+    echo ""
+    echo "#### 提交记录 (${commit_count} commits)"
+    cd "$wt_path" && git log --oneline "${trunk}..HEAD" 2>/dev/null | while read -r line; do
+      echo "  - ${line}"
+    done
+
+    # 2. 文件变更统计
+    echo ""
+    echo "#### 文件变更统计"
+    cd "$wt_path" && git diff --stat "${trunk}...HEAD" 2>/dev/null | while IFS= read -r line; do
+      echo "  ${line}"
+    done
+
+    # 3. 变更文件列表 (带相对路径链接)
+    echo ""
+    echo "#### 变更文件详情"
+    cd "$wt_path" && git diff --name-status "${trunk}...HEAD" 2>/dev/null | while IFS=$'\t' read -r chg_status filepath; do
+      local status_label=""
+      case "$chg_status" in
+        A*) status_label="新增" ;;
+        M*) status_label="修改" ;;
+        D*) status_label="删除" ;;
+        R*) status_label="重命名" ;;
+        *)  status_label="$chg_status" ;;
+      esac
+      echo "  - [${status_label}] \`${filepath}\`"
+    done
+
+    # 4. 关键函数变更 (提取新增/修改的函数名)
+    echo ""
+    echo "#### 关键变更内容"
+    cd "$wt_path" && git diff "${trunk}...HEAD" -- '*.sh' 2>/dev/null | grep -E '^\+ *[a-zA-Z_][a-zA-Z0-9_]*\(\)' | sed 's/^+/  新增函数:/' | sort -u
+    cd "$wt_path" && git diff "${trunk}...HEAD" -- '*.sh' 2>/dev/null | grep -E '^\+ *# ===.*ST-|^\+ *# Fix [0-9]' | sed 's/^+/  /' | head -20
+  else
+    echo ""
+    echo "  (worktree 不可用, 无法获取 git diff)"
+  fi
+
+  # 5. 迭代产物文件
+  echo ""
+  echo "#### 迭代产物"
+  for i in $(seq 1 "$iter"); do
+    local rdir=$(report_dir "$task_id" "$i")
+    if [ -d "$rdir" ]; then
+      echo "  **Iteration ${i}:**"
+      for f in "$rdir"/*.md "$rdir"/*.json; do
+        [ -f "$f" ] && echo "    - \`${f}\`"
+      done
+    fi
+  done
+
+  # 6. 评估报告
+  echo ""
+  echo "#### 评估报告 (Iteration ${iter})"
+  local rdir=$(report_dir "$task_id" "$iter")
+  for role in code_reviewer qa pm designer; do
+    local report="${rdir}/${role}_report.json"
+    if [ -f "$report" ]; then
+      local score=$(jq -r '.average_score // "N/A"' "$report")
+      echo "  - ${role}: **${score}** → \`${report}\`"
+    fi
+  done
+
+  echo ""
+}
+
 # 准备调度上下文 — 一次性计算所有 Agent 需要的参数并写入 JSON
 kanban_prepare_dispatch() {
   local task_id="$1"

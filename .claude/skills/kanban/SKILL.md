@@ -214,8 +214,9 @@ kanban_init_env
 **触发条件:** 评估通过或达到最大迭代轮次
 
 1. `workflow_transition "$task_id" "user_decision"`
-2. `kanban_iteration_summary "$task_id"` -- 展示迭代摘要
-3. 等待用户执行 `/kanban decide`:
+2. `kanban_iteration_summary "$task_id"` -- 展示迭代摘要（评分趋势、扣分项）
+3. `kanban_changes_summary "$task_id"` -- 展示变更摘要（提交记录、文件变更、关键改动、产物文件、评估报告链接）
+4. 等待用户执行 `/kanban decide`:
    - `approve_and_archive` -> 合并 worktree + 归档
    - `restart_from_plan` -> 重置到 Plan 阶段
    - `restart_from_execute` -> 重置到 Execute 阶段

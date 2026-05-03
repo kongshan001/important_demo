@@ -40,8 +40,15 @@ export const KanbanBoard = {
       selectedIteration.value = 0;
     };
 
+    const phaseMap = {
+      plan: 'plan', planning: 'plan', pending: 'plan',
+      execute: 'execute',
+      evaluate: 'evaluate', evaluating: 'evaluate', user_decision: 'evaluate',
+      archive: 'archive', archived: 'archive',
+    };
+
     const getTasksForPhase = (phase) => {
-      return filteredTasks.value.filter(t => t.phase === phase);
+      return filteredTasks.value.filter(t => (phaseMap[t.phase] || 'plan') === phase);
     };
 
     const avgScore = (scores) => {

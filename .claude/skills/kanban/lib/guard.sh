@@ -10,10 +10,33 @@ KANBAN_DIR=".kanban"
 # === 层1: Phase Gate — 合法阶段转换表 (case 语句替代 declare -A) ===
 guard_check_transition() {
   local from="$1" to="$2"
+
+  # 向后兼容: 检查 retrospective 阶段是否存在于 workflow.json
+  local has_retrospective=false
+  if [ -f "$KANBAN_DIR/workflow.json" ]; then
+    local phase_ids=$(jq -r '.phases[].id' "$KANBAN_DIR/workflow.json" 2>/dev/null)
+    echo "$phase_ids" | grep -qx "retrospective" && has_retrospective=true
+  fi
+
   case "$from" in
     plan)         [ "$to" = "execute" ] && return 0 ;;
     execute)      [ "$to" = "evaluate" ] && return 0 ;;
-    evaluate)     case "$to" in plan|execute|archive|user_decision) return 0 ;; esac ;;
+    evaluate)
+      # 新配置: evaluate -> retrospective
+      # 旧配置(无 retrospective): evaluate -> user_decision 保持兼容
+      case "$to" in
+        plan|execute|archive) return 0 ;;
+        retrospective) [ "$has_retrospective" = "true" ] && return 0 ;;
+        user_decision) [ "$has_retrospective" = "false" ] && return 0 ;;
+      esac
+      ;;
+    retrospective)
+      # retrospective 只能转到 user_decision
+      case "$to" in
+        user_decision) return 0 ;;
+        plan|execute) return 0 ;;  # 允许从 retrospective 回退到迭代
+      esac
+      ;;
     user_decision) case "$to" in archive|plan|execute) return 0 ;; esac ;;
     "")           [ "$to" = "plan" ] && return 0 ;;  # 初始状态
   esac
@@ -41,6 +64,9 @@ guard_check_artifacts() {
       for role in code_reviewer qa pm designer; do
         [ ! -f "${report_dir}/${role}_report.json" ] && missing="${missing} ${role}_report.json"
       done
+      ;;
+    retrospective)
+      [ ! -f "${report_dir}/retrospective.md" ] && missing="${missing} retrospective.md"
       ;;
   esac
 

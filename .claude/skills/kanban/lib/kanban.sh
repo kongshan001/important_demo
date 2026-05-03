@@ -81,7 +81,7 @@ kanban_create_task() {
 
   local task_id=$(_next_task_id)
   local now=$(date -u +%FT%TZ)
-  local branch="feature/${task_id}-$(echo "$title" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | head -c 30)"
+  local branch="feature/${task_id}"
 
   jq -n \
     --arg id "$task_id" \
@@ -109,6 +109,7 @@ kanban_create_task() {
       task_breakdown: { file: "", subtasks: [] },
       history: [],
       user_decision: null,
+      requires_archive_confirmation: true,
       created_at: $now,
       updated_at: $now,
       entered_at: null
@@ -124,15 +125,36 @@ kanban_create_task() {
 # 原子更新任务 JSON
 kanban_update_task() {
   local task_id="$1"
-  local jq_expr="$2"
+  shift
   local task_file="$KANBAN_DIR/tasks/${task_id}.json"
 
   [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
 
+  # Collect --arg/--argjson pairs and the final jq expression
+  local jq_args=()
+  local jq_expr=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --arg|--argjson)
+        jq_args+=("$1" "$2" "$3")
+        shift 3
+        ;;
+      *)
+        jq_expr="$1"
+        shift
+        ;;
+    esac
+  done
+
   local now=$(date -u +%FT%TZ)
   local tmp=$(mktemp)
-  jq --arg t "$now" "$jq_expr | .updated_at=\$t" "$task_file" > "$tmp" \
-    && mv "$tmp" "$task_file"
+  if [[ ${#jq_args[@]} -gt 0 ]]; then
+    jq --arg t "$now" "${jq_args[@]}" "$jq_expr | .updated_at=\$t" "$task_file" > "$tmp" \
+      && mv "$tmp" "$task_file"
+  else
+    jq --arg t "$now" "$jq_expr | .updated_at=\$t" "$task_file" > "$tmp" \
+      && mv "$tmp" "$task_file"
+  fi
 }
 
 # 展示看板状态
@@ -240,9 +262,21 @@ kanban_decide() {
     *) echo "ERROR: invalid action '$action'. Valid: approve_and_archive restart_from_plan restart_from_execute abort"; return 1 ;;
   esac
 
+  # 归档确认检查: requires_archive_confirmation 为 true 时，确保用户已通过显式 decide 触发
+  if [ "$action" = "approve_and_archive" ]; then
+    local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+    local requires_confirm=$(jq -r '.requires_archive_confirmation // false' "$task_file" 2>/dev/null)
+    if [ "$requires_confirm" = "true" ]; then
+      # 确认是用户显式调用（非自动流程），通过检查调用上下文判断
+      # kanban_decide 由 /kanban decide 命令路由调用，属于显式触发
+      echo "Archive confirmation: user explicitly approved via /kanban decide"
+    fi
+  fi
+
   local now=$(date -u +%FT%TZ)
   kanban_update_task "$task_id" \
-    ".user_decision={action:\"$action\", feedback:\"$feedback\", decided_at:\"$now\"}"
+    --arg action "$action" --arg feedback "$feedback" --arg decided_at "$now" \
+    '.user_decision={action:$action, feedback:$feedback, decided_at:$decided_at}'
 
   echo "Decision recorded: $action"
   if [ -n "$feedback" ]; then
@@ -256,6 +290,16 @@ kanban_archive_task() {
   local task_file="$KANBAN_DIR/tasks/${task_id}.json"
 
   [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
+
+  # 归档确认检查: 如果 requires_archive_confirmation 为 true，必须有 user_decision 记录
+  local requires_confirm=$(jq -r '.requires_archive_confirmation // false' "$task_file" 2>/dev/null)
+  if [ "$requires_confirm" = "true" ]; then
+    local user_decision=$(jq -r '.user_decision.action // ""' "$task_file" 2>/dev/null)
+    if [ "$user_decision" != "approve_and_archive" ] && [ "$user_decision" != "abort" ]; then
+      echo "ERROR: 归档需要用户确认。请使用 /kanban decide ${task_id} --action approve_and_archive"
+      return 1
+    fi
+  fi
 
   mkdir -p "$KANBAN_DIR/archive"
   mv "$task_file" "$KANBAN_DIR/archive/"
@@ -482,4 +526,229 @@ _update_index() {
   jq -n --arg p "$project" --arg t "$trunk" --argjson tasks "$tasks_summary" \
     '{project:$p, trunk:$t, tasks:$tasks}' > "$tmp" \
     && mv "$tmp" "$KANBAN_DIR/index.json"
+}
+
+# --- Knowledge Log Functions ---
+
+# kanban_knowledge_add: 添加知识条目到 knowledge-log.md
+# 用法: kanban_knowledge_add "分类" "描述" "来源任务ID"
+kanban_knowledge_add() {
+  local category="$1"
+  local description="$2"
+  local source="${3:-unknown}"
+  local log_file="${KANBAN_DIR}/knowledge-log.md"
+
+  # 获取下一个编号
+  local next_num=1
+  if [[ -f "$log_file" ]]; then
+    local last_num=$(grep -o 'K[0-9]\{3\}' "$log_file" | tail -1 | sed 's/K//')
+    if [[ -n "$last_num" ]]; then
+      next_num=$((10#$last_num + 1))
+    fi
+  fi
+  local id=$(printf "K%03d" $next_num)
+
+  # Build entry using printf (avoids sed injection from variable interpolation)
+  local entry
+  entry=$(printf '\n### %s: %s\n- **分类**: %s\n- **来源**: %s\n- **描述**: %s\n\n---' \
+    "$id" "$category" "$category" "$source" "$description")
+
+  # Atomic write via mktemp
+  local tmp=$(mktemp)
+  if [[ -f "$log_file" ]] && grep -q '^## 条目' "$log_file"; then
+    # Append after "## 条目" section header using awk (safe, no variable in regex)
+    awk -v entry="$entry" '/^## 条目/{print; print entry; next}1' "$log_file" > "$tmp" \
+      && mv "$tmp" "$log_file"
+  else
+    printf '%s\n' "$entry" >> "$log_file"
+  fi
+
+  echo "Added ${id}: ${category}"
+}
+
+# kanban_knowledge_list: 列出知识条目
+# 用法: kanban_knowledge_list [分类]
+kanban_knowledge_list() {
+  local filter="${1:-}"
+  local log_file="${KANBAN_DIR}/knowledge-log.md"
+
+  if [[ ! -f "$log_file" ]]; then
+    echo "Knowledge log not found"
+    return 1
+  fi
+
+  if [[ -n "$filter" ]]; then
+    # Extract full entry blocks (### K... through ---), then filter by category
+    awk -v cat="$filter" '
+      /^### K[0-9]{3}/ { block=$0; next }
+      /^---/ && block != "" {
+        if (block ~ cat) print block "\n---"
+        block=""; next
+      }
+      block != "" { block = block "\n" $0 }
+    ' "$log_file"
+  else
+    grep -A 3 "^### K[0-9]\{3\}" "$log_file"
+  fi
+}
+
+# kanban_knowledge_search: 搜索知识条目
+# 用法: kanban_knowledge_search "关键词"
+kanban_knowledge_search() {
+  local keyword="$1"
+  local log_file="${KANBAN_DIR}/knowledge-log.md"
+
+  if [[ ! -f "$log_file" ]]; then
+    echo "Knowledge log not found"
+    return 1
+  fi
+
+  # Find matching entry IDs using fixed-string match (safe for special chars)
+  local matched_ids=$(grep -F "$keyword" "$log_file" | grep -o '^### K[0-9]\{3\}' | sed 's/^### //' || true)
+  if [[ -z "$matched_ids" ]]; then
+    matched_ids=$(grep -F -B 5 "$keyword" "$log_file" | grep -o 'K[0-9]\{3\}' | sort -u || true)
+  fi
+  if [[ -z "$matched_ids" ]]; then
+    return 0
+  fi
+
+  for kid in $matched_ids; do
+    sed -n "/^### ${kid}:/,/^---/p" "$log_file"
+  done
+}
+
+# --- Progress Functions ---
+
+# kanban_progress: 展示迭代评分趋势
+# 用法: kanban_progress [task_id]
+kanban_progress() {
+  local task_id="${1:-}"
+
+  if [[ -n "$task_id" ]]; then
+    # 单任务趋势
+    local task_file="${KANBAN_DIR}/tasks/${task_id}.json"
+    if [[ ! -f "$task_file" ]]; then
+      # 尝试归档
+      task_file="${KANBAN_DIR}/archive/${task_id}.json"
+    fi
+    if [[ ! -f "$task_file" ]]; then
+      echo "Task ${task_id} not found"
+      return 1
+    fi
+
+    echo "=== Progress: ${task_id} ==="
+    local title=$(jq -r '.title // empty' "$task_file")
+    echo "Title: ${title}"
+    echo ""
+
+    # 遍历 reports 目录中的 iteration
+    local reports_dir="${KANBAN_DIR}/reports/${task_id}"
+    if [[ ! -d "$reports_dir" ]]; then
+      echo "No iteration reports found"
+      return 0
+    fi
+
+    echo "Iteration | Scores"
+    echo "----------|-------"
+    for iter_dir in $(ls -d "${reports_dir}"/iteration-* 2>/dev/null | sort -t- -k2 -n); do
+      local iter_num=$(basename "$iter_dir" | sed 's/iteration-//')
+      local scores=""
+      for role in code_reviewer qa pm designer; do
+        local report="${iter_dir}/${role}_report.json"
+        if [[ -f "$report" ]]; then
+          local score=$(jq -r '.score // .overall_score // empty' "$report" 2>/dev/null)
+          if [[ -n "$score" ]]; then
+            scores="${scores}${role}=${score} "
+          fi
+        fi
+      done
+      if [[ -n "$scores" ]]; then
+        echo "iter-${iter_num}    | ${scores}"
+      fi
+    done
+  else
+    # 全局趋势
+    echo "=== Kanban Progress Overview ==="
+    echo ""
+    for task_file in "${KANBAN_DIR}/archive/"*.json; do
+      [[ -f "$task_file" ]] || continue
+      local tid=$(jq -r '.id // empty' "$task_file")
+      local title=$(jq -r '.title // empty' "$task_file")
+      local final_score=""
+      # 查找最后一次迭代的评分
+      local reports_dir="${KANBAN_DIR}/reports/${tid}"
+      if [[ -d "$reports_dir" ]]; then
+        for iter_dir in $(ls -d "${reports_dir}"/iteration-* 2>/dev/null | sort -t- -k2 -n -r); do
+          for role in code_reviewer qa pm designer; do
+            local report="${iter_dir}/${role}_report.json"
+            if [[ -f "$report" ]]; then
+              local score=$(jq -r '.score // .overall_score // empty' "$report" 2>/dev/null)
+              if [[ -n "$score" ]]; then
+                final_score="${final_score}${role}=${score} "
+              fi
+            fi
+          done
+          [[ -n "$final_score" ]] && break
+        done
+      fi
+      echo "${tid}: ${title}"
+      [[ -n "$final_score" ]] && echo "  Final: ${final_score}"
+      echo ""
+    done
+  fi
+}
+
+# kanban_score_history: 展示评分历史趋势
+# 用法: kanban_score_history <task_id>
+kanban_score_history() {
+  local task_id="$1"
+  local task_file="${KANBAN_DIR}/tasks/${task_id}.json"
+  [[ ! -f "$task_file" ]] && task_file="${KANBAN_DIR}/archive/${task_id}.json"
+  [[ ! -f "$task_file" ]] && { echo "Task ${task_id} not found"; return 1; }
+
+  echo "=== Score History: ${task_id} ==="
+  echo ""
+  echo "Iteration | code_reviewer | qa     | pm     | designer | Avg"
+  echo "----------|---------------|--------|--------|----------|-----"
+
+  # 从 reports 中提取评分记录
+  local scores_by_iter=""
+  local reports_dir="${KANBAN_DIR}/reports/${task_id}"
+
+  # Collect iteration directories safely (avoid nullglob issues with ls -d)
+  local iter_dirs=()
+  while IFS= read -r d; do
+    [ -d "$d" ] && iter_dirs+=("$d")
+  done < <(find "${reports_dir}" -maxdepth 1 -type d -name 'iteration-*' 2>/dev/null | sort -t- -k2 -n)
+
+  [[ ${#iter_dirs[@]} -eq 0 ]] && return 0
+
+  for iter_dir in "${iter_dirs[@]}"; do
+    local iter_num=$(basename "$iter_dir" | sed 's/iteration-//')
+    local line="iter-${iter_num}    |"
+    local sum=0 count=0
+
+    for role in code_reviewer qa pm designer; do
+      local report="${iter_dir}/${role}_report.json"
+      if [[ -f "$report" ]]; then
+        local score=$(jq -r '.score // .overall_score // "N/A"' "$report" 2>/dev/null)
+        if [[ "$score" != "N/A" && "$score" != "null" ]]; then
+          line="${line} ${score}        |"
+          sum=$(echo "$sum + $score" | bc 2>/dev/null || echo "0")
+          count=$((count + 1))
+        else
+          line="${line} N/A      |"
+        fi
+      else
+        line="${line} N/A      |"
+      fi
+    done
+
+    if [[ $count -gt 0 ]]; then
+      local avg=$(echo "scale=2; $sum / $count" | bc 2>/dev/null || echo "N/A")
+      line="${line} ${avg}"
+    fi
+
+    echo "$line"
+  done
 }

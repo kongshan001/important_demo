@@ -50,6 +50,7 @@ workflow_transition() {
   [ "$to_phase" = "plan" ] && task_status="planning"
   [ "$to_phase" = "execute" ] && task_status="executing"
   [ "$to_phase" = "evaluate" ] && task_status="evaluating"
+  [ "$to_phase" = "retrospective" ] && task_status="retrospecting"
 
   local now=$(date -u +%FT%TZ)
 
@@ -98,6 +99,31 @@ workflow_complete_phase() {
       kanban_init_subtasks "$task_id"
     fi
   fi
+}
+
+# 检查 retrospective 阶段是否存在于 workflow.json
+workflow_has_retrospective() {
+  if [ -f "$KANBAN_DIR/workflow.json" ]; then
+    local phase_ids=$(jq -r '.phases[].id' "$KANBAN_DIR/workflow.json")
+    echo "$phase_ids" | grep -qx "retrospective"
+    return $?
+  fi
+  return 1
+}
+
+# 获取 evaluate 完成后的下一阶段 (自动处理 retrospective 或 user_decision)
+workflow_next_after_evaluate() {
+  local task_id="$1"
+  if workflow_has_retrospective; then
+    echo "retrospective"
+  else
+    echo "user_decision"
+  fi
+}
+
+# 获取 retrospective 完成后的下一阶段
+workflow_next_after_retrospective() {
+  echo "user_decision"
 }
 
 # 自迭代判断

@@ -80,11 +80,23 @@ evaluator_collect_scores() {
   local task_file="$KANBAN_DIR/tasks/${task_id}.json"
 
   echo "=== $task_id Scores ==="
+  local sum=0 count=0
   for role in code_reviewer qa pm designer; do
     local score=$(jq -r ".scores.${role}.score // \"N/A\"" "$task_file")
     local passed=$(jq -r ".scores.${role}.passed // false" "$task_file")
     echo "  ${role}: ${score} (${passed})"
+    if [[ "$score" != "N/A" && "$score" != "null" ]]; then
+      sum=$(echo "$sum + $score" | bc 2>/dev/null || echo "0")
+      count=$((count + 1))
+    fi
   done
+
+  # 评分汇总行: 显示4角色平均分
+  if [[ $count -gt 0 ]]; then
+    local avg=$(echo "scale=2; $sum / $count" | bc 2>/dev/null || echo "N/A")
+    echo "  ---"
+    echo "  Average: ${avg} (${count}/4 roles scored)"
+  fi
 }
 
 # 将评估结果写入 task JSON
@@ -102,6 +114,24 @@ evaluator_record_score() {
 
   kanban_update_task "$task_id" \
     ".scores.${role}={score:${score}, passed:${passed}, report:\"${report_file}\"}"
+
+  # 追加评分快照到 history 数组
+  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  local iter=$(jq -r '.iteration // 1' "$task_file")
+  local now=$(date -u +%FT%TZ)
+  local tmp=$(mktemp)
+  jq --arg role "$role" \
+     --argjson score "$score" \
+     --arg iter "$iter" \
+     --arg now "$now" \
+     '.history += [{
+       "event": "score_recorded",
+       "phase": "evaluate",
+       "iteration": ($iter | tonumber),
+       "role": $role,
+       "score": $score,
+       "timestamp": $now
+     }]' "$task_file" > "$tmp" && mv "$tmp" "$task_file"
 
   echo "Recorded: ${role} = ${score} (${passed})"
 }

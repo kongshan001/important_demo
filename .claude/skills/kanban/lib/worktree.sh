@@ -35,7 +35,7 @@ worktree_create() {
   fi
 
   # 回退: 原生 git worktree
-  local wt_dir="$KANBAN_DIR/worktrees/$branch"
+  local wt_dir="$KANBAN_DIR/worktrees/${task_id}"
   mkdir -p "$KANBAN_DIR/worktrees"
 
   if git worktree add "$wt_dir" -b "$branch" HEAD 2>/dev/null; then

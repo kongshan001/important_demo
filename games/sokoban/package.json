@@ -1,0 +1,14 @@
+{
+  "name": "sokoban",
+  "version": "1.0.0",
+  "description": "Classic Sokoban puzzle game with dark theme",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^1.6.1",
+    "vitest": "^1.6.0"
+  }
+}

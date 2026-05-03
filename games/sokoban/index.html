@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sokoban</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    <div id="side-panel">
+      <h1 id="game-title">SOKOBAN</h1>
+      <div id="level-info">
+        <div id="level-name"></div>
+      </div>
+      <div id="stats">
+        <div id="moves-display">
+          <span class="stat-label">Moves</span>
+          <span id="moves-count" class="stat-value">0</span>
+        </div>
+        <div id="best-display">
+          <span class="stat-label">Best</span>
+          <span id="best-count" class="stat-value">--</span>
+        </div>
+      </div>
+      <div id="controls-hint">
+        WASD/Arrows: Move<br>
+        Z: Undo &nbsp; Y: Redo<br>
+        R: Reset &nbsp; ESC: Levels
+      </div>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Kanban runtime data
+.kanban/archive/
+.kanban/dispatch/
+.kanban/reports/
+.kanban/tasks/
+.kanban/worktrees/
+.kanban/index.json
+.kanban/workflow.json
+
+# Claude runtime
+.claude/scheduled_tasks.lock
+
+# Tool caches
+.playwright-mcp/
+.superpowers/

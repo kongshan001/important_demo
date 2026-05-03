@@ -119,18 +119,11 @@ process_completed_tasks() {
   scheduler_update_index
 }
 
-# 更新 index.json
+# 更新 index.json (委托给 kanban.sh 的 _update_index)
 scheduler_update_index() {
-  local tasks_summary="[]"
-  for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
-    [ -f "$task_file" ] || continue
-    local summary=$(jq '{id, status, phase, iteration}' "$task_file")
-    tasks_summary=$(echo "$tasks_summary" | jq --argjson s "$summary" '. + [$s]')
-  done
-  local project=$(jq -r '.project // "unknown"' "$KANBAN_DIR/config.json")
-  local trunk=$(jq -r '.trunk // "main"' "$KANBAN_DIR/config.json")
-  jq -n --arg p "$project" --arg t "$trunk" --argjson tasks "$tasks_summary" \
-    '{project:$p, trunk:$t, tasks:$tasks}' > "$KANBAN_DIR/index.json"
+  if type _update_index >/dev/null 2>&1; then
+    _update_index
+  fi
 }
 
 # 调度器主循环

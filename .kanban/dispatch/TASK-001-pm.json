@@ -1,0 +1,29 @@
+{
+  "role": "pm",
+  "task_id": "TASK-001",
+  "task_title": "编写贪食蛇",
+  "task_description": "实现一个经典的贪食蛇(Snake)游戏",
+  "iteration": 3,
+  "worktree_path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-001-编写贪食蛇",
+  "report_dir": ".kanban/reports/TASK-001/iteration-3",
+  "report_file": ".kanban/reports/TASK-001/iteration-3/pm_report.json",
+  "required_fields": [
+    "score",
+    "improvements",
+    "risks",
+    "extended_requirements",
+    "requirement_coverage"
+  ],
+  "schema": {
+    "score": "number (0-10)",
+    "improvements": "array of strings (改善建议)",
+    "risks": "array of strings (风险点)",
+    "extended_requirements": "array of objects {requirement, priority, rationale}",
+    "requirement_coverage": {
+      "total_points": "number",
+      "covered_points": "number",
+      "coverage_rate": "number (0-1)",
+      "uncovered": "array of strings"
+    }
+  }
+}

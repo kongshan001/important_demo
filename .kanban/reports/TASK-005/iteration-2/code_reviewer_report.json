@@ -1,0 +1,125 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-005",
+  "iteration": 2,
+  "scores": {
+    "architecture": 9.3,
+    "code_quality": 9.4,
+    "security": 9.5,
+    "test_coverage": 9.5
+  },
+  "score": 9.425,
+  "issues": [
+    "game.test.js line 138: test 'should parse non-numeric stored value as NaN defaulting to 0' uses expect(game.highScore).toBeNaN() but the test description says 'defaulting to 0'. The test description and assertion contradict each other. In the actual code, parseInt('abc') returns NaN, and the ternary `stored ? parseInt(stored, 10) : 0` evaluates to NaN (since stored is truthy 'abc'). This is a real bug in _loadHighScore() -- NaN is not handled as a fallback to 0.",
+    "background.js _starPositions and _cloudShapes are still generated with Math.random() at module load time, making them non-deterministic across page loads. This was noted in iteration 1 and remains unchanged. Acceptable for a game but worth noting.",
+    "particle.js Particle constructor still uses hardcoded range (3 + Math.random() * 3) for size rather than config constants, as noted in iteration 1.",
+    "renderer.js drawGround() still uses hardcoded stripeWidth=24 rather than extracting it to config.js, as noted in iteration 1.",
+    "pipe.js PipeManager._getRightmostPipeX() still uses Math.max(...array spread) which could theoretically cause a stack overflow with extremely large arrays, as noted in iteration 1."
+  ],
+  "suggestions": [
+    "Fix the NaN bug in game.js _loadHighScore(): change `stored ? parseInt(stored, 10) : 0` to `const parsed = parseInt(stored, 10); return isNaN(parsed) ? 0 : parsed;` or use `Number(stored) || 0`.",
+    "Fix the game.test.js test description for the NaN case to accurately reflect what is being tested, or fix the code to default NaN to 0 as the description implies.",
+    "Extract Particle size range constants to config.js for consistency with the all-constants-in-config principle.",
+    "Extract stripeWidth=24 from renderer.js drawGround() to config.js.",
+    "Consider extracting building data in background.js drawCityscape() to a module-level constant array rather than recreating it each render call."
+  ],
+  "improvements": [
+    "Iteration 2 successfully addressed all 3 bugs from iteration 1: ground.js getBoundingBox() width, background.js window flickering, and pipe.js dead code.",
+    "84 new tests added across 4 new test files (state.test.js, input.test.js, ground.test.js, game.test.js), bringing total to 163 -- a 106% increase in test count.",
+    "Test coverage expanded from 6/13 source files (54%) to 10/13 source files (77%), addressing all critical untested modules identified by QA.",
+    "The ground.test.js includes an explicit regression test for the width bug (expect(box.width).not.toBe(CANVAS_HEIGHT)), demonstrating good regression testing practice.",
+    "The deterministicRandom() approach for building windows is well-chosen -- it uses a known GLSL hash technique with no storage overhead and produces stable visual output.",
+    "Test mocking patterns (mockCanvas, mockDocument, mockLocalStorage, mockInput) are well-implemented and could be extracted to a shared test utility module for reuse."
+  ],
+  "risks": [
+    "The NaN-from-localStorage bug in _loadHighScore() is a minor risk: if localStorage is corrupted with non-numeric data, the game's highScore becomes NaN which could cause unexpected UI display ('Best: NaN') and break the score comparison logic (NaN > 10 is false, 10 > NaN is false).",
+    "game.test.js has a failing assertion hidden as a passing test: expect(game.highScore).toBeNaN() passes but the test description says 'defaulting to 0' which suggests the author intended the code to return 0 for non-numeric input."
+  ],
+  "architecture_issues": [],
+  "code_style_violations": [
+    "game.test.js line 138: test description 'should parse non-numeric stored value as NaN defaulting to 0' is misleading -- the assertion expects NaN, not 0."
+  ],
+  "dimensions": {
+    "architecture": {
+      "score": 9.3,
+      "findings": [
+        "Module separation remains clean: config, physics (pure functions), core (game objects), rendering, input, state, and entry point are all cleanly separated.",
+        "The deterministicRandom() function in background.js is appropriately scoped as a module-private function (not exported), keeping the module's internal implementation detail hidden.",
+        "PipeManager.update() method now has a single clear responsibility (scroll, remove off-screen, spawn new) after removing the dead newScore code. Scoring is correctly delegated to the separate checkScore() method.",
+        "Test file organization mirrors source structure perfectly: each source module has a corresponding test file in the test/ directory.",
+        "Ground.getBoundingBox() now correctly returns CANVAS_WIDTH for the width field, fixing the semantic error from iteration 1.",
+        "The dependency graph remains clean and acyclic. No new dependencies were introduced in the bug fixes.",
+        "Test mocking utilities in game.test.js (createMockCanvas, createMockInput, LocalStorageMock) are well-structured but could benefit from being extracted to a shared test helper module."
+      ],
+      "issues": [
+        "Test mock utilities are duplicated across test files. createMockCanvas() appears in game.test.js and input.test.js with different implementations. Consider extracting common mocks to test/helpers.js.",
+        "The building data array in drawCityscape() is recreated as a local array literal on every render call. This could be extracted to a module-level constant for minor performance improvement and clarity."
+      ]
+    },
+    "code_quality": {
+      "score": 9.4,
+      "findings": [
+        "All 3 bugs from iteration 1 have been cleanly fixed: ground.js width (CANVAS_HEIGHT -> CANVAS_WIDTH), background.js window flickering (Math.random -> deterministicRandom), pipe.js dead code (removed newScore variable and return statement).",
+        "The deterministicRandom() hash function uses a well-known sine-based pseudo-random technique (sin(a * 12.9898 + b * 78.233) * 43758.5453) with proper documentation including parameter descriptions.",
+        "ground.js getBoundingBox() now has a correct inline comment: 'wide enough for full canvas' with CANVAS_WIDTH value, which is semantically accurate.",
+        "The bug fixes are minimal and surgical -- no unnecessary refactoring or scope creep in the hot iteration.",
+        "New test files follow the same conventions as existing tests: descriptive test names (should...when...pattern), JSDoc file-level comments, proper import structure, and beforeEach/afterEach cleanup.",
+        "ground.test.js line 116 includes an explicit regression assertion (expect(box.width).not.toBe(CANVAS_HEIGHT)) which documents the bug fix and prevents regression.",
+        "pipe.js update() method JSDoc still mentions '@returns {number} Number of new pipes passed this frame' but the method no longer returns a value. This is a documentation staleness issue.",
+        "All 163 tests pass consistently."
+      ],
+      "issues": [
+        "pipe.js update() JSDoc states '@returns {number} Number of new pipes passed this frame' but the method now returns undefined (the return statement was removed with the dead code). The JSDoc should be updated to '@returns {void}'.",
+        "game.test.js test at line 132-139 has a misleading description that says 'defaulting to 0' but asserts NaN. Either the test description or the implementation code needs to be corrected.",
+        "renderer.js drawGround() still uses hardcoded stripeWidth=24 and particle.js still uses hardcoded size range 3-6."
+      ]
+    },
+    "security": {
+      "score": 9.5,
+      "findings": [
+        "No new innerHTML, outerHTML, insertAdjacentHTML, eval, Function constructor, or document.write usage introduced.",
+        "The deterministicRandom() function is a pure mathematical function with no security implications.",
+        "All bug fixes maintain the same security posture: Canvas-only text rendering, localStorage with try/catch, no external resource loading.",
+        "The index.html remains static markup with no dynamic content injection.",
+        "No new dependencies were added in iteration 2.",
+        "Input handling in InputManager continues to properly prevent default on spacebar and touchstart events."
+      ],
+      "issues": [
+        "No new security issues introduced. All findings from iteration 1 remain applicable but unchanged."
+      ]
+    },
+    "test_coverage": {
+      "score": 9.5,
+      "findings": [
+        "163 total tests across 10 test files, all passing. 84 new tests added in iteration 2.",
+        "Source file test coverage improved from 6/13 (54%) to 10/13 (77%). Only renderer.js, background.js, and main.js remain untested -- all are DOM/rendering modules.",
+        "state.test.js (27 tests): Comprehensive coverage of GameStateMachine including valid transitions, all 8 invalid transition paths, onEnter/onExit callbacks, multiple callbacks per state, callback argument passing, callback ordering (exit before enter), reset behavior, and post-reset cycle ability.",
+        "input.test.js (20 tests): Covers construction, keyboard handling (Space via e.code and e.key, non-space keys), click, touchstart, preventDefault calls, bind/unbind lifecycle, passive:false option verification, integration tests (bind then fire events), unbind verification, and consume pattern.",
+        "ground.test.js (18 tests): Covers construction (y position, height, initial scrollOffset), update (accumulation, default speed, custom speed, modulo wrapping, wrap-to-zero), reset (clears offset, preserves y/height), getBoundingBox (all 4 fields, width regression check), and collision scenario tests.",
+        "game.test.js (19 tests): Covers construction (score, highScore, object initialization, bird positioning), start/stop lifecycle, localStorage error handling (getItem throws, setItem throws, null return), dt capping at 50ms, normal dt usage, state machine initial state, and _render safety.",
+        "Error handling paths now tested: localStorage getItem/setItem exceptions, dt upper limit.",
+        "The ground.test.js regression test (expect(box.width).not.toBe(CANVAS_HEIGHT)) is a commendable practice that prevents the specific bug from reoccurring.",
+        "Test mocking strategies are sound: createMockCanvas with full 2D context mock, createMockDocument for event tracking, LocalStorageMock for storage API, mockInput for input abstraction."
+      ],
+      "issues": [
+        "game.test.js NaN parsing test has a description-assertion mismatch that could confuse future readers.",
+        "No negative dt tests were added (identified as a gap in iteration 1 QA report).",
+        "No zero-dimension rectangle tests for collision detection (identified as a gap in iteration 1 QA report).",
+        "renderer.js, background.js, and main.js remain untested. renderer.js and background.js are rendering-heavy and harder to unit test, but main.js could have a basic import/initialization test.",
+        "No test for pipe.js _randomGapCenter() boundary behavior (gap center at min/max bounds)."
+      ]
+    }
+  },
+  "summary": "Iteration 2 successfully addressed all 3 code bugs and the most critical test coverage gaps identified in iteration 1. The ground.js getBoundingBox() width field is corrected, the background.js window flickering is resolved with a deterministic hash function, and the dead newScore code is removed from pipe.js. Test coverage expanded from 79 to 163 tests (106% increase) and from 54% to 77% of source files covered. All 4 previously untested critical modules (state.js, input.js, ground.js, game.js) now have dedicated test files with thorough coverage. One new issue was discovered: game.js _loadHighScore() does not handle NaN from parseInt() on non-numeric localStorage values, and the corresponding test documents this behavior with a misleading description. The pipe.js update() JSDoc is stale after the dead code removal. Architecture remains clean with good module separation, security posture is unchanged (zero XSS vectors), and the deterministicRandom() fix is well-implemented. The codebase is in strong shape with only minor remaining issues that do not block functionality.",
+  "passed": true,
+  "critical_issues": [],
+  "improvement_suggestions": [
+    "Fix the NaN bug in game.js _loadHighScore(): use `const parsed = parseInt(stored, 10); return isNaN(parsed) ? 0 : parsed;` instead of the current ternary.",
+    "Update pipe.js update() JSDoc to remove the @returns annotation since the method no longer returns a value.",
+    "Fix game.test.js test description for the NaN case to say 'should parse non-numeric stored value as NaN' (remove 'defaulting to 0').",
+    "Extract common test mock utilities (createMockCanvas, createMockDocument) to test/helpers.js to reduce duplication across test files.",
+    "Extract the building data array in background.js drawCityscape() to a module-level constant.",
+    "Add boundary tests for negative dt values and zero-dimension rectangles in collision detection.",
+    "Extract Particle size range and renderer stripeWidth to config.js."
+  ]
+}

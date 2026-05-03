@@ -1,0 +1,29 @@
+{
+  "role": "pm",
+  "task_id": "TASK-009",
+  "task_title": "编写井字棋游戏",
+  "task_description": "实现经典井字棋(Tic-Tac-Toe)游戏，使用Canvas渲染，支持双人对战和AI对战（Minimax算法），包含胜负判定、平局检测、得分统计、悔棋功能、暗色主题和动画特效",
+  "iteration": 2,
+  "worktree_path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-009-编写井字棋游戏",
+  "report_dir": ".kanban/reports/TASK-009/iteration-2",
+  "report_file": ".kanban/reports/TASK-009/iteration-2/pm_report.json",
+  "required_fields": [
+    "score",
+    "improvements",
+    "risks",
+    "extended_requirements",
+    "requirement_coverage"
+  ],
+  "schema": {
+    "score": "number (0-10)",
+    "improvements": "array of strings (改善建议)",
+    "risks": "array of strings (风险点)",
+    "extended_requirements": "array of objects {requirement, priority, rationale}",
+    "requirement_coverage": {
+      "total_points": "number",
+      "covered_points": "number",
+      "coverage_rate": "number (0-1)",
+      "uncovered": "array of strings"
+    }
+  }
+}

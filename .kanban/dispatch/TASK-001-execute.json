@@ -1,0 +1,10 @@
+{
+  "task_id": "TASK-001",
+  "title": "编写贪食蛇",
+  "description": "实现一个经典的贪食蛇(Snake)游戏",
+  "iteration": 1,
+  "worktree_path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-001-编写贪食蛇",
+  "report_dir": ".kanban/reports/TASK-001/iteration-1",
+  "requirements_file": ".kanban/reports/TASK-001/iteration-1/requirements.md",
+  "breakdown_file": ".kanban/reports/TASK-001/iteration-1/task_breakdown.json"
+}

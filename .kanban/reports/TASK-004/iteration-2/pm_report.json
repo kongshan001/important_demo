@@ -1,0 +1,26 @@
+{
+  "role": "pm",
+  "task_id": "TASK-004",
+  "iteration": 2,
+  "scores": {
+    "requirement_coverage": 9.5,
+    "user_experience": 9.2,
+    "completeness": 9.5,
+    "acceptance_criteria": 9.5
+  },
+  "score": 9.425,
+  "issues": [],
+  "suggestions": [
+    "添加激活道具状态 HUD 指示器",
+    "添加 README.md"
+  ],
+  "improvements": [
+    "innerHTML 替换为安全 DOM API，XSS 向量消除",
+    "delta time 道具计时在所有帧率下准确",
+    "Brick.score 使用初始耐久度，修复文档不一致",
+    "新增 24 个 state 测试，覆盖 FSM 全部转换"
+  ],
+  "risks": [],
+  "extended_requirements": [],
+  "requirement_coverage": {"total": 9, "covered": 9}
+}

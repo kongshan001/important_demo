@@ -1,0 +1,160 @@
+{
+  "task_id": "TASK-009",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "项目脚手架与 config.js 常量定义",
+      "description": "创建项目基础文件结构：package.json、vitest.config.js、index.html、css/style.css。编写 config.js 集中定义所有常量，包括棋盘尺寸、颜色、动画时长、游戏状态枚举、按键映射、UI 文本等。确保零魔术数字。",
+      "priority": "high",
+      "estimated_files": [
+        "package.json",
+        "vitest.config.js",
+        "index.html",
+        "css/style.css",
+        "src/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "核心棋盘状态与判定逻辑 (boardState.js)",
+      "description": "实现纯函数的棋盘状态管理：createEmptyBoard、placeMarker、checkWinner、checkDraw、getWinLine 等函数。棋盘用一维数组 [9] 表示，标记用 'X'/'O'/null。所有函数无副作用，无 DOM 依赖。",
+      "priority": "high",
+      "estimated_files": [
+        "src/core/boardState.js",
+        "test/boardState.test.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "Minimax AI 算法 (ai.js)",
+      "description": "实现 Minimax 算法的纯函数：minimax、getBestMove。AI 作为 O 方进行最优搜索，返回最佳落子位置。可增加 alpha-beta 剪枝优化。所有函数无副作用，可独立单元测试。需覆盖：空棋盘、部分填充、终局状态等边界场景。",
+      "priority": "high",
+      "estimated_files": [
+        "src/core/ai.js",
+        "test/ai.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-004",
+      "title": "历史记录系统 (history.js)",
+      "description": "参考 sokoban 的 history 模块，实现基于快照的 undo/redo 系统。支持双人模式（撤销对方和自己的各一步）和 AI 模式（撤销 AI 和玩家的各一步）的批量撤销。纯数据操作，无 DOM 依赖。",
+      "priority": "medium",
+      "estimated_files": [
+        "src/core/history.js",
+        "test/history.test.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-005",
+      "title": "粒子特效系统 (particle.js)",
+      "description": "参考 sokoban 的粒子系统，实现落子特效、获胜庆祝特效、平局特效。粒子从中心点爆发，带重力和渐隐。配置从 config.js 读取。",
+      "priority": "medium",
+      "estimated_files": [
+        "src/core/particle.js",
+        "test/particle.test.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-006",
+      "title": "状态机与主游戏控制器 (state.js + game.js)",
+      "description": "state.js 实现游戏状态机（MODE_SELECT / PLAYING / GAME_OVER），管理合法状态转换。game.js 作为主控制器，协调棋盘状态、AI、历史记录、粒子系统、得分统计（localStorage 持久化），提供 processAction 接口处理输入动作。",
+      "priority": "high",
+      "estimated_files": [
+        "src/state.js",
+        "src/core/game.js",
+        "test/state.test.js",
+        "test/game.test.js"
+      ],
+      "dependencies": ["ST-002", "ST-003", "ST-004", "ST-005"]
+    },
+    {
+      "id": "ST-007",
+      "title": "Canvas 渲染器 (renderer.js)",
+      "description": "实现 Canvas 渲染器：绘制棋盘网格线、X/O 标记（带动画）、获胜连线（带发光脉冲）、模式选择界面、游戏结果覆盖层、粒子。暗色主题配色从 config.js 读取。所有绘制操作集中在此模块。",
+      "priority": "high",
+      "estimated_files": [
+        "src/renderer.js",
+        "test/renderer.test.js"
+      ],
+      "dependencies": ["ST-006"]
+    },
+    {
+      "id": "ST-008",
+      "title": "输入管理器 (input.js) 与 UI 面板 (ui.js)",
+      "description": "input.js 实现鼠标点击事件到棋盘坐标的映射，以及键盘快捷键映射（R 重开、U 悔棋、ESC 返回）。ui.js 实现侧边面板 DOM 更新（当前玩家提示、得分显示、模式信息、控制提示），提示内容根据当前状态动态更新，无效按键提示不显示。",
+      "priority": "medium",
+      "estimated_files": [
+        "src/input.js",
+        "src/ui.js",
+        "test/input.test.js"
+      ],
+      "dependencies": ["ST-006"]
+    },
+    {
+      "id": "ST-009",
+      "title": "主入口与游戏循环集成 (main.js)",
+      "description": "main.js 作为入口，初始化所有子系统（renderer、game、input、ui），运行 requestAnimationFrame 游戏循环。处理模式选择流程、AI 思考延迟、游戏结束后的重玩/切换逻辑。集成所有模块完成端到端功能。",
+      "priority": "high",
+      "estimated_files": [
+        "src/main.js"
+      ],
+      "dependencies": ["ST-007", "ST-008"]
+    },
+    {
+      "id": "ST-010",
+      "title": "集成测试与最终验证",
+      "description": "编写端到端集成测试：完整双人游戏流程、AI 对战流程（验证 AI 不可被击败）、悔棋流程、得分持久化、状态转换全覆盖。确保所有测试通过，覆盖率达标。验证 UI 提示与实际行为一致。",
+      "priority": "medium",
+      "estimated_files": [
+        "test/integration.test.js"
+      ],
+      "dependencies": ["ST-009"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "package.json",
+      "vitest.config.js",
+      "index.html",
+      "css/style.css",
+      "src/config.js",
+      "src/core/boardState.js",
+      "src/core/ai.js",
+      "src/core/history.js",
+      "src/core/particle.js",
+      "src/core/game.js",
+      "src/state.js",
+      "src/renderer.js",
+      "src/input.js",
+      "src/ui.js",
+      "src/main.js",
+      "test/boardState.test.js",
+      "test/ai.test.js",
+      "test/history.test.js",
+      "test/particle.test.js",
+      "test/game.test.js",
+      "test/state.test.js",
+      "test/renderer.test.js",
+      "test/input.test.js",
+      "test/integration.test.js"
+    ],
+    "modified_files": [],
+    "test_files": [
+      "test/boardState.test.js",
+      "test/ai.test.js",
+      "test/history.test.js",
+      "test/particle.test.js",
+      "test/game.test.js",
+      "test/state.test.js",
+      "test/renderer.test.js",
+      "test/input.test.js",
+      "test/integration.test.js"
+    ]
+  }
+}

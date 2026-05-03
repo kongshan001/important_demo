@@ -1,0 +1,178 @@
+{
+  "task_id": "TASK-008",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "项目脚手架与配置文件",
+      "description": "创建项目基础结构: package.json (type:module, vitest依赖), vitest.config.js, index.html (Canvas + 侧面板), css/style.css (暗色主题). 与 Sokoban/Tetris 项目保持一致的结构风格.",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/package.json",
+        "games/pacman/vitest.config.js",
+        "games/pacman/index.html",
+        "games/pacman/css/style.css"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "常量配置文件 config.js",
+      "description": "集中定义所有游戏常量: 迷宫单元格类型(CELL), 游戏状态(GAME_STATE), 方向(DIRECTION), 输入动作(ACTION), 渲染参数(RENDER), 动画时间(ANIM), 幽灵模式(GHOST_MODE), 幽灵性格(GHOST_PERSONALITY), 分数(SCORE), 生命(LIVES), 帧率(LOOP), 粒子(PARTICLE), UI文本(UI_TEXT), 暗色主题颜色等. 禁止魔术数字.",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/src/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-003",
+      "title": "迷宫数据与解析模块",
+      "description": "定义经典 Pac-Man 迷宫地图数据(至少2关)和纯函数 parseMaze(). 迷宫使用字符矩阵: '#'=墙, '.'=豆子, 'o'=能量豆, ' '=空通道, '-'=幽灵门, 'P'=玩家起始位, 'G'=幽灵起始位. parseMaze 输出结构化数据: walls Set, dots Set, powerPellets Set, playerStart, ghostStart[], ghostHome 区域. 纯函数无副作用.",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/src/core/maze.js",
+        "games/pacman/test/maze.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-004",
+      "title": "游戏状态机 state.js",
+      "description": "实现游戏 FSM: READY -> PLAYING -> DYING -> GAME_OVER / LEVEL_COMPLETE. 使用 transition map 定义合法转换, 支持状态监听回调. 接口参考 Sokoban 的 createStateMachine 模式.",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/src/state.js",
+        "games/pacman/test/state.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-005",
+      "title": "游戏核心状态与碰撞检测 gameState.js",
+      "description": "纯函数实现 Pac-Man 移动逻辑: movePacman(state, direction) 返回新状态或 null(碰墙). 豆子收集检测, 能量豆触发检测, Pac-Man 与幽灵碰撞检测. isWall(), isDot(), isPowerPellet(), getValidDirections() 等纯函数. 状态包含: maze, pacmanPos, pacmanDir, dots, powerPellets, score, lives, level, ghosts[].",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/src/core/gameState.js",
+        "games/pacman/test/gameState.test.js"
+      ],
+      "dependencies": ["ST-003", "ST-004"]
+    },
+    {
+      "id": "ST-006",
+      "title": "幽灵AI系统 ghostAI.js",
+      "description": "纯函数实现4种幽灵AI策略: blinkyChase() 追踪玩家位置, pinkyAmbush() 瞄准玩家前方4格, inkyRandom() 随机方向, clydePatrol() 远追近散. BFS寻路函数 findPath(maze, from, to) 返回下一步方向. 幽灵模式管理: scatter(回角落)/chase(追击)/frightened(随机逃跑). getGhostTarget(ghost, pacman, maze, mode) 根据性格返回目标坐标. 所有函数为纯函数以便测试.",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/src/core/ghostAI.js",
+        "games/pacman/test/ghostAI.test.js"
+      ],
+      "dependencies": ["ST-003"]
+    },
+    {
+      "id": "ST-007",
+      "title": "粒子特效系统 particle.js",
+      "description": "实现粒子系统: 吃豆特效(小圆点散开), 能量豆闪光, 幽灵被吃分数飘字, 死亡特效. createParticleSystem() 工厂函数, update(dt) 更新粒子位置/透明度/生命周期, addEffect(type, x, y) 添加特效. 参考Sokoban的particle.js模式.",
+      "priority": "medium",
+      "estimated_files": [
+        "games/pacman/src/core/particle.js",
+        "games/pacman/test/particle.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-008",
+      "title": "游戏主控制器 game.js",
+      "description": "createGame() 工厂函数整合所有子系统: 状态机, 迷宫解析, 粒子系统. 管理: 关卡开始/重置, 帧更新 update(dt) 驱动 Pac-Man 移动/幽灵AI/碰撞检测/能量豆计时器, 关卡完成检测, 生命/分数/关卡进度. processAction(action) 处理输入动作. getSnapshot() 返回渲染所需全部数据. 参考 Sokoban game.js 的控制器模式.",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/src/core/game.js",
+        "games/pacman/test/game.test.js"
+      ],
+      "dependencies": ["ST-005", "ST-006", "ST-007"]
+    },
+    {
+      "id": "ST-009",
+      "title": "输入管理器 input.js",
+      "description": "createInputManager() 工厂函数, 键盘事件映射到 ACTION 常量. 支持 WASD 和方向键, P键暂停, R键重置, Enter确认. consumeActions() 模式清空队列. 支持 Ctrl+Z(无操作,仅防止浏览器默认). 参考Sokoban的input.js模式.",
+      "priority": "medium",
+      "estimated_files": [
+        "games/pacman/src/input.js",
+        "games/pacman/test/input.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-010",
+      "title": "UI面板管理 ui.js",
+      "description": "createUI() 工厂函数, 操作DOM侧面板元素显示: 游戏标题, 分数, 最高分, 生命值(用图标表示), 关卡号, 操作提示. init() 初始化DOM引用, update(snapshot) 刷新面板数据. 仅使用DOM API不使用innerHTML. 参考Sokoban的ui.js模式.",
+      "priority": "medium",
+      "estimated_files": [
+        "games/pacman/src/ui.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-011",
+      "title": "Canvas渲染器 renderer.js",
+      "description": "createRenderer(canvas) 工厂函数, 实现全部Canvas绘制: drawMaze() 绘制墙壁(深蓝圆角)和通道, drawDots() 绘制豆子(小圆点)和能量豆(脉冲大圆点), drawPacman() 绘制Pac-Man(黄色张嘴动画), drawGhosts() 绘制4色幽灵(圆顶+波浪底+眼睛), drawParticles(), drawReadyScreen(), drawGameOverScreen(), drawLevelCompleteScreen(). 暗色主题配色, 所有颜色/尺寸从config.js读取.",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/src/renderer.js",
+        "games/pacman/test/renderer.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-012",
+      "title": "主入口 main.js 与游戏循环",
+      "description": "初始化所有子系统(Canvas, Renderer, Game, Input, UI), 实现 requestAnimationFrame 游戏主循环. 处理帧间dt, 调用 game.update(dt), game.processAction(), renderer.draw(). 管理 Pac-Man 移动节拍(基于格子的定时移动), 幽灵移动节拍(略慢于Pac-Man). 处理READY/PLAYING/DYING/GAME_OVER/LEVEL_COMPLETE各状态的渲染分发. 参考Sokoban的main.js循环模式.",
+      "priority": "high",
+      "estimated_files": [
+        "games/pacman/src/main.js"
+      ],
+      "dependencies": ["ST-008", "ST-009", "ST-010", "ST-011"]
+    },
+    {
+      "id": "ST-013",
+      "title": "集成测试",
+      "description": "编写端到端集成测试: 完整游戏流程(开始->移动->吃豆->吃能量豆->吃幽灵->通关), 关卡递进验证, 幽灵AI模式切换测试(正常->frightened->正常), 生命减少与Game Over流程, 分数累计验证. 测试不依赖DOM, 使用内存中的Game对象.",
+      "priority": "medium",
+      "estimated_files": [
+        "games/pacman/test/integration.test.js"
+      ],
+      "dependencies": ["ST-008"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "games/pacman/package.json",
+      "games/pacman/vitest.config.js",
+      "games/pacman/index.html",
+      "games/pacman/css/style.css",
+      "games/pacman/src/config.js",
+      "games/pacman/src/core/maze.js",
+      "games/pacman/src/core/gameState.js",
+      "games/pacman/src/core/ghostAI.js",
+      "games/pacman/src/core/particle.js",
+      "games/pacman/src/core/game.js",
+      "games/pacman/src/state.js",
+      "games/pacman/src/input.js",
+      "games/pacman/src/ui.js",
+      "games/pacman/src/renderer.js",
+      "games/pacman/src/main.js"
+    ],
+    "modified_files": [],
+    "test_files": [
+      "games/pacman/test/maze.test.js",
+      "games/pacman/test/state.test.js",
+      "games/pacman/test/gameState.test.js",
+      "games/pacman/test/ghostAI.test.js",
+      "games/pacman/test/particle.test.js",
+      "games/pacman/test/game.test.js",
+      "games/pacman/test/input.test.js",
+      "games/pacman/test/renderer.test.js",
+      "games/pacman/test/integration.test.js"
+    ]
+  }
+}

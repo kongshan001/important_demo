@@ -1,0 +1,180 @@
+{
+  "task_id": "TASK-011",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "项目脚手架与配置文件",
+      "description": "创建项目基础结构: package.json (type:module, vitest依赖), vitest.config.js, index.html (Canvas + 信息面板), css/style.css (暗色主题, 响应式布局). index.html 包含: canvas#game-canvas, 顶部信息栏(分数/最高分/关卡/生命), 操作提示区域. 与已有游戏保持一致的结构风格.",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/package.json",
+        "games/space-invaders/vitest.config.js",
+        "games/space-invaders/index.html",
+        "games/space-invaders/css/style.css"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "常量配置文件 config.js",
+      "description": "集中定义所有游戏常量: 游戏状态枚举(GameState: READY/PLAYING/PAUSED/GAME_OVER/LEVEL_COMPLETE/RESPAWNING), Canvas尺寸(CANVAS_WIDTH/CANVAS_HEIGHT), 玩家参数(PLAYER_SPEED/PLAYER_WIDTH/PLAYER_HEIGHT/PLAYER_LIVES/SHOOT_COOLDOWN/INVINCIBLE_DURATION), 外星人参数(ALIEN_ROWS/ALIEN_COLS/ALIEN_TYPES含分值尺寸颜色/ALIEN_MOVE_INTERVAL/ALIEN_DROP_DISTANCE/ALIEN_BULLET_SPEED/ALIEN_MAX_BULLETS/ALIEN_SHOOT_CHANCE), 编队参数(FORMATION_PADDING/FORMATION_INITIAL_OFFSET_Y/FORMATION_SPEED_INCREASE_FACTOR), 子弹参数(BULLET_WIDTH/BULLET_HEIGHT/BULLET_SPEED), 护盾参数(SHIELD_COUNT/SHIELD_BLOCK_SIZE/SHIELD_PATTERN/SHIELD_POSITIONS), UFO参数(UFO_WIDTH/UFO_HEIGHT/UFO_SPEED/UFO_SCORES/UFO_SPAWN_INTERVAL_MIN/UFO_SPAWN_INTERVAL_MAX), 碰撞参数, 分数参数, 粒子参数(PARTICLE_COUNT/PARTICLE_LIFE), 暗色主题颜色(BG_COLOR/ALIEN_COLOR/PLAYER_COLOR/BULLET_COLOR/SHIELD_COLOR/UFO_COLOR/TEXT_COLOR/EXPLOSION_COLOR), 关卡递增参数(LEVEL_SPEED_MULTIPLIER/LEVEL_BULLET_INCREASE). 禁止魔术数字.",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/src/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-003",
+      "title": "碰撞检测模块 collision.js",
+      "description": "纯函数实现 AABB 碰撞检测: rectsOverlap(a, b) 判断两个矩形是否重叠, bulletHitsAlien(bullet, alien) 子弹与外星人碰撞, bulletHitsPlayer(bullet, player) 子弹与玩家碰撞, bulletHitsShield(bullet, shieldBlocks) 子弹与护盾方块碰撞(返回被击中的方块索引), alienHitsPlayer(alien, player) 外星人直接碰撞玩家, alienReachBottom(aliens, canvasHeight) 外星人到达底线. 所有函数为纯函数无副作用.",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/src/core/collision.js",
+        "games/space-invaders/test/collision.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-004",
+      "title": "外星人编队模块 formation.js",
+      "description": "纯函数实现编队管理: createFormation(level) 生成编队数据(含所有外星人的类型/存活状态/网格位置), getFormationBounds(formation) 计算编队当前屏幕边界, moveFormation(formation, canvasWidth) 根据方向移动编队并检测边界(触碰边界时返回新方向和下移标志), getAliveAliens(formation) 获取所有存活外星人列表, getFormationSpeed(formation, baseInterval) 根据存活数量计算当前移动间隔(存活越少越快), getAlienScreenPosition(alien, formationOffset) 计算外星人屏幕坐标, removeAlien(formation, index) 标记外星人为已销毁. 所有核心逻辑为纯函数.",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/src/core/formation.js",
+        "games/space-invaders/test/formation.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-005",
+      "title": "护盾模块 shield.js",
+      "description": "纯函数实现护盾管理: createShields(canvasWidth, canvasHeight) 生成4个护盾(每个护盾为小方块二维数组, 使用经典Space Invaders护盾形状模板), damageShield(shield, hitX, hitY, radius) 破坏命中点半径内的护盾方块, isShieldEmpty(shield) 判断护盾是否完全摧毁, resetShields(canvasWidth, canvasHeight) 重新生成所有护盾. 护盾形状使用经典拱形模板(上部圆弧, 底部两侧缺口供飞船射击). 所有函数为纯函数.",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/src/core/shield.js",
+        "games/space-invaders/test/shield.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-006",
+      "title": "游戏状态机 state.js",
+      "description": "实现游戏 FSM: READY -> PLAYING, PLAYING -> PAUSED, PAUSED -> PLAYING, PLAYING -> GAME_OVER, PLAYING -> LEVEL_COMPLETE, GAME_OVER -> READY, LEVEL_COMPLETE -> READY, PLAYING -> RESPAWNING, RESPAWNING -> PLAYING. 使用 transition map 定义合法转换, 支持状态监听回调. 接口参考已有游戏的 createStateMachine 模式.",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/src/state.js",
+        "games/space-invaders/test/state.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-007",
+      "title": "粒子特效系统 particle.js",
+      "description": "实现粒子系统用于爆炸动画: createParticleSystem() 工厂函数, update(dt) 更新粒子位置/透明度/生命周期, addExplosion(x, y, color, count) 外星人爆炸特效(碎片向四周扩散), addUFOExplosion(x, y, score) UFO爆炸特效(更大规模+分数飘字), addPlayerExplosion(x, y) 玩家爆炸特效(大型白色闪光), addShieldSparks(x, y) 护盾火花特效. 粒子属性: x, y, vx, vy, life, maxLife, color, size. 参考已有游戏的particle.js模式.",
+      "priority": "medium",
+      "estimated_files": [
+        "games/space-invaders/src/core/particle.js",
+        "games/space-invaders/test/particle.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-008",
+      "title": "游戏核心控制器 game.js",
+      "description": "createGame() 工厂函数整合所有子系统: 状态机, 编队生成, 护盾系统, 粒子系统, 分数管理. 管理: 关卡初始化(startLevel), 帧更新 update(dt) 驱动编队移动/子弹飞行/碰撞检测/粒子更新/UFO生成, 玩家移动和射击, 外星人射击逻辑(从底部存活外星人中随机选择射击者), 碰撞处理(玩家子弹vs外星人/护盾, 外星人子弹vs玩家/护盾, 外星人vs玩家/底线), 分数计算和生命管理, 关卡切换逻辑, getSnapshot() 返回渲染所需全部数据. processAction(action) 处理输入动作(暂停/重置/开始).",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/src/core/game.js",
+        "games/space-invaders/test/game.test.js"
+      ],
+      "dependencies": ["ST-003", "ST-004", "ST-005", "ST-006", "ST-007"]
+    },
+    {
+      "id": "ST-009",
+      "title": "输入管理器 input.js",
+      "description": "createInputManager() 工厂函数, 键盘事件映射到动作常量(LEFT/RIGHT/SHOOT/PAUSE/START). consumeActions() 模式清空队列. 支持持续按住移动(每帧检测按键状态而非事件队列). 射击使用按键按下事件(防止连射, 受cooldown控制). 参考已有游戏的input.js模式.",
+      "priority": "medium",
+      "estimated_files": [
+        "games/space-invaders/src/input.js",
+        "games/space-invaders/test/input.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-010",
+      "title": "UI面板管理 ui.js",
+      "description": "createUI() 工厂函数, 操作DOM元素显示: 分数, 最高分, 当前关卡, 剩余生命(飞船图标), 操作提示文本. init() 初始化DOM引用, update(snapshot) 刷新面板数据. 使用localStorage持久化最高分. 仅使用DOM API不使用innerHTML. 参考已有游戏的ui.js模式.",
+      "priority": "medium",
+      "estimated_files": [
+        "games/space-invaders/src/ui.js",
+        "games/space-invaders/test/ui.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-011",
+      "title": "Canvas渲染器 renderer.js",
+      "description": "createRenderer(canvas) 工厂函数, 实现全部Canvas绘制: drawBackground() 暗色背景, drawPlayer(player, invincible) 绘制飞船(无敌时闪烁), drawAliens(aliens, animFrame) 绘制外星人编队(三种类型不同形状/颜色, 两帧动画), drawBullets(bullets) 绘制玩家和外星人子弹, drawShields(shields) 绘制护盾方块阵列, drawUFO(ufo) 绘制UFO, drawParticles(particles) 绘制粒子爆炸特效, drawHUD(snapshot) 绘制顶部信息(分数/最高分/关卡/生命), drawOverlay(state) 绘制READY/GAME_OVER/LEVEL_COMPLETE过场画面. 外星人使用Canvas路径绘制三种经典造型(像素风格). 暗色主题配色, 所有颜色/尺寸从config.js读取. 无魔术数字.",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/src/renderer.js",
+        "games/space-invaders/test/renderer.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-012",
+      "title": "主入口 main.js 与游戏循环",
+      "description": "初始化所有子系统(Canvas, Renderer, Game, Input, UI), 实现 requestAnimationFrame 游戏主循环. 处理帧间dt, 调用 input.consumeActions() + game.processAction(), game.update(dt), renderer.render(snapshot). 管理: 无敌状态计时, 关卡过场计时, 射击冷却. 参考已有游戏的main.js循环模式.",
+      "priority": "high",
+      "estimated_files": [
+        "games/space-invaders/src/main.js"
+      ],
+      "dependencies": ["ST-008", "ST-009", "ST-010", "ST-011"]
+    },
+    {
+      "id": "ST-013",
+      "title": "集成测试",
+      "description": "编写端到端集成测试: 完整游戏流程(开始->射击->消灭外星人->通关->下一关), 碰撞检测集成(子弹击中外星人/玩家/护盾), 编队移动集成(左右移动/触边下移/反向/加速), 护盾破坏集成(双方子弹均可破坏护盾), UFO出现和击杀集成, 分数计算集成(各类外星人分值/UFO分值), 关卡递进集成(速度提升/子弹增加), 生命管理集成(被击中减命/全部耗尽游戏结束). 测试不依赖DOM, 使用内存中的Game对象.",
+      "priority": "medium",
+      "estimated_files": [
+        "games/space-invaders/test/integration.test.js"
+      ],
+      "dependencies": ["ST-008"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "games/space-invaders/package.json",
+      "games/space-invaders/vitest.config.js",
+      "games/space-invaders/index.html",
+      "games/space-invaders/css/style.css",
+      "games/space-invaders/src/config.js",
+      "games/space-invaders/src/core/collision.js",
+      "games/space-invaders/src/core/formation.js",
+      "games/space-invaders/src/core/shield.js",
+      "games/space-invaders/src/core/particle.js",
+      "games/space-invaders/src/core/game.js",
+      "games/space-invaders/src/state.js",
+      "games/space-invaders/src/input.js",
+      "games/space-invaders/src/ui.js",
+      "games/space-invaders/src/renderer.js",
+      "games/space-invaders/src/main.js"
+    ],
+    "modified_files": [],
+    "test_files": [
+      "games/space-invaders/test/collision.test.js",
+      "games/space-invaders/test/formation.test.js",
+      "games/space-invaders/test/shield.test.js",
+      "games/space-invaders/test/state.test.js",
+      "games/space-invaders/test/particle.test.js",
+      "games/space-invaders/test/game.test.js",
+      "games/space-invaders/test/input.test.js",
+      "games/space-invaders/test/ui.test.js",
+      "games/space-invaders/test/renderer.test.js",
+      "games/space-invaders/test/integration.test.js"
+    ]
+  }
+}

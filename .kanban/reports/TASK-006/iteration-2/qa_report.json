@@ -1,0 +1,169 @@
+{
+  "role": "qa",
+  "task_id": "TASK-006",
+  "iteration": 2,
+  "dimensions": {
+    "test_completeness": {
+      "score": 9.5,
+      "findings": [
+        "All 9 test files exist and contain meaningful tests, totaling 149 tests across all modules",
+        "input.test.js now has 13 tests (up from 11 in iteration 1) with real keyboard event testing via CustomEvent and Object.defineProperty",
+        "New DAS (Delayed Auto Shift) behavior tests added: auto-repeat on held key, DAS stop on key release",
+        "particle.test.js updated to use PARTICLE_CONFIG.GAME_OVER_COUNT constant instead of hardcoded 50",
+        "All 7 core modules have dedicated test files: tetromino(27), playfield(24), game(18), particle(19), input(13), state(14), scoring(14), lineClear(12), bagRandomizer(8)",
+        "Test-to-source coverage: every src/ module except renderer.js, ui.js, and main.js has a dedicated test file",
+        "Pure functions are verified for immutability: lockPiece, clearLines, rotateMatrixCW, getMatrix all tested to return new objects",
+        "Integration-level test coverage exists through game.test.js which tests start/move/rotate/drop/pause/update/snapshot flows"
+      ],
+      "issues": [
+        "No dedicated tests for getDropInterval() in config.js (still untested from iteration 1)",
+        "No dedicated tests for renderer.js or ui.js (acceptable as visual modules, noted in iteration 1)",
+        "No integration test simulating a full game sequence from start through line clears to game over (suggested in iteration 1)"
+      ]
+    },
+    "boundary_coverage": {
+      "score": 9.0,
+      "findings": [
+        "Rotation wrapping: negative values (rotation=-1) and overflow (rotation=4) tested",
+        "Wall collision: left, right, and bottom boundary violations all tested",
+        "Negative Y positions (above playfield) tested as valid for partially-visible pieces",
+        "Hidden rows: piece detection in/partially-in/below hidden rows all tested with HIDDEN_ROWS constant",
+        "Line clearing: 0, 1, 2, and 4 rows simultaneously tested; non-contiguous row clearing tested",
+        "Score boundaries: invalid line counts (-1, 5) return 0; all valid tiers (0-4) tested at multiple levels",
+        "Each tetromino verified to have exactly 4 filled cells across all 4 rotation states",
+        "Matrix dimensions verified per type: I=4x4, O=2x2, T/S/Z/J/L=3x3",
+        "Ghost piece: tested at bottom, at top, and above locked blocks",
+        "DAS auto-repeat timing boundary tested: actions generated after DAS_DELAY + DAS_RATE elapsed",
+        "DAS stop boundary tested: no actions generated after key release even with large dt"
+      ],
+      "issues": [
+        "No test for getDropInterval with extreme levels (level 0, very high level like 999) - same as iteration 1",
+        "No test for hardDrop when piece is already at bottom (distance=0) - same as iteration 1",
+        "No test for movePiece/rotatePiece when currentPiece is null at the game level (game.js returns false but untested)",
+        "No test for clearLines with all rows full (entire playfield filled) - same as iteration 1",
+        "No test for bagRandomizer.peek(0) or peek with negative count"
+      ]
+    },
+    "error_handling": {
+      "score": 9.0,
+      "findings": [
+        "getMatrix throws error for unknown tetromino type - tested",
+        "calculateScore returns 0 for negative and >4 line counts - tested",
+        "State machine rejects invalid transitions (WAITING->PAUSED) and unknown states - tested",
+        "State machine does not notify listeners on rejected transitions - tested",
+        "Game update is no-op when not in PLAYING state - tested",
+        "Game gracefully handles game over when spawn fails",
+        "lockPiece and clearLines verified as pure (non-mutating) - tested",
+        "getMatrix returns independent copies, not references - tested",
+        "game.js empty catch block now logs console.warn (verified in source code review)",
+        "Input manager handles null target option gracefully - tested"
+      ],
+      "issues": [
+        "No test for game.js console.warn in catch block (code was added but no test verifies it fires)",
+        "No test for particle.update with negative dt",
+        "No test for getWallKickOffsets with invalid rotation pairs (e.g., 5>6)",
+        "No test for createInputManager with undefined/null options",
+        "localStorage unavailability path in game.js is not tested"
+      ]
+    },
+    "acceptance_criteria": {
+      "score": 9.5,
+      "findings": [
+        "AC-001 (7 standard tetrominoes): Covered by tetromino.test.js - all 7 types, all rotations, all cell counts verified",
+        "AC-002 (line clearing logic): Covered by lineClear.test.js - full row detection, multi-line, Tetris(4), non-contiguous, shift correctness, immutability",
+        "AC-003 (score/level system): Covered by scoring.test.js - all 5 score tiers at multiple levels, level progression, invalid inputs",
+        "AC-004 (next piece preview): Covered by bagRandomizer.test.js peek() + game.test.js nextPiece in snapshot",
+        "AC-005 (ghost piece): Covered by playfield.test.js getGhostY tests (3 scenarios including I piece)",
+        "AC-006 (hard drop): Covered by game.test.js hardDrop test verifying score increase and piece lock",
+        "AC-007 (soft drop): Covered by game.test.js softDrop test verifying +1 score per drop",
+        "AC-008 (particle effects): Covered by particle.test.js - lineClearEffect, gameOverEffect, lifecycle, cleanup",
+        "AC-009 (dark theme): No automated test - CSS/Canvas visual, acceptable for unit testing scope",
+        "AC-010 (core pure functions tested): All pure functions have dedicated unit tests with immutability verification",
+        "AC-011 (start/pause/restart): Covered by state.test.js transitions + game.test.js start/togglePause",
+        "AC-012 (game over / high score): Covered by game.test.js getSnapshot includes highScore field",
+        "AC-DAS (input responsiveness): NEW - DAS auto-repeat and DAS stop-on-release tested in input.test.js"
+      ],
+      "issues": [
+        "AC-009 (dark theme) still has no automated test - visual only, acceptable for unit testing scope",
+        "No end-to-end integration test verifying complete game flow from start to game over"
+      ]
+    }
+  },
+  "scores": {
+    "test_completeness": 9.5,
+    "boundary_coverage": 9.0,
+    "error_handling": 9.0,
+    "acceptance_criteria": 9.5
+  },
+  "score": 9.25,
+  "test_results": {
+    "total": 149,
+    "passed": 149,
+    "failed": 0,
+    "failures": [],
+    "test_files": {
+      "tetromino.test.js": { "total": 27, "passed": 27, "failed": 0 },
+      "playfield.test.js": { "total": 24, "passed": 24, "failed": 0 },
+      "lineClear.test.js": { "total": 12, "passed": 12, "failed": 0 },
+      "scoring.test.js": { "total": 14, "passed": 14, "failed": 0 },
+      "bagRandomizer.test.js": { "total": 8, "passed": 8, "failed": 0 },
+      "state.test.js": { "total": 14, "passed": 14, "failed": 0 },
+      "game.test.js": { "total": 18, "passed": 18, "failed": 0 },
+      "input.test.js": { "total": 13, "passed": 13, "failed": 0 },
+      "particle.test.js": { "total": 19, "passed": 19, "failed": 0 }
+    }
+  },
+  "iteration1_fixes_verified": {
+    "FIX-001_particle_hardcoded_values": {
+      "status": "FIXED",
+      "evidence": "particle.js now imports CELL_SIZE, CANVAS_WIDTH, CANVAS_HEIGHT from config.js. lineClearEffect uses CELL_SIZE and CELL_SIZE/2. gameOverEffect uses CANVAS_WIDTH, CANVAS_HEIGHT, and PARTICLE_CONFIG.GAME_OVER_COUNT. update() uses PARTICLE_CONFIG.MAX_PARTICLES."
+    },
+    "FIX-002_input_DAS_to_config": {
+      "status": "FIXED",
+      "evidence": "input.js now imports INPUT_CONFIG from config.js. Local DAS_DELAY/DAS_RATE constants removed. References use INPUT_CONFIG.DAS_DELAY and INPUT_CONFIG.DAS_RATE."
+    },
+    "FIX-003_playfield_hardcoded_2": {
+      "status": "FIXED",
+      "evidence": "playfield.js now uses HIDDEN_ROWS constant (imported from config.js) in both isPieceInHiddenRows and hasBlocksInHiddenRows instead of hardcoded literal 2."
+    },
+    "FIX-004_input_test_real_events": {
+      "status": "FIXED",
+      "evidence": "input.test.js 'should queue action on keydown' test now uses CustomEvent with Object.defineProperty to set .code, .key, and .preventDefault. Test dispatches event via EventTarget and verifies consumeActions() returns MOVE_LEFT. Two new DAS tests added (auto-repeat and stop-on-release) for total of 13 tests (was 11)."
+    },
+    "FIX-005_game_empty_catch": {
+      "status": "FIXED",
+      "evidence": "game.js catch block now includes console.warn with error message, guarded by typeof console check. However, no test verifies this warning fires."
+    }
+  },
+  "summary": "Iteration 2 successfully addresses all 5 critical issues identified in iteration 1. The most important fix is input.test.js, which now has real keyboard event testing using CustomEvent with Object.defineProperty for the code property. Two new DAS behavior tests (auto-repeat on held key, stop on key release) bring the test count from 147 to 149. All hardcoded magic numbers in particle.js, playfield.js, and input.js have been replaced with config constants. The empty catch block in game.js now logs a warning. All 149 tests pass across 9 test files. Remaining gaps are minor: getDropInterval() still lacks direct tests, a few boundary scenarios (all-rows-full, null piece operations) remain untested, and there is no integration test for a full game sequence. Overall test quality is strong and significantly improved from iteration 1.",
+  "passed": true,
+  "critical_issues": [],
+  "issues": [
+    "getDropInterval() in config.js has no direct test coverage (same as iteration 1)",
+    "No test verifying game.js console.warn fires when localStorage fails",
+    "No integration test for full game flow (start -> play -> clear lines -> level up -> game over)",
+    "Some boundary scenarios still untested: all-rows-full clearLines, hardDrop at bottom, game operations with null piece"
+  ],
+  "improvement_suggestions": [
+    "Add dedicated tests for getDropInterval() with levels 0, 1, 5, 10, 20, and very high values (edge case: does it return negative values at high levels?)",
+    "Add test for hardDrop when piece is already at bottom (ghostY === currentY, distance=0)",
+    "Add test for movePiece/rotatePiece/dropPiece when called before game.start() (currentPiece is null)",
+    "Add test for clearLines with all visible rows full (stress test)",
+    "Add test that verifies console.warn is called when localStorage.setItem throws",
+    "Add an integration test: start game -> move pieces -> trigger line clear -> verify score/level update -> trigger game over",
+    "Consider installing @vitest/coverage-v8 to get actual line/branch coverage metrics",
+    "Add test for bagRandomizer.peek(0) edge case"
+  ],
+  "improvements": [
+    "input.test.js now has real keyboard event tests with CustomEvent + Object.defineProperty pattern",
+    "DAS auto-repeat and stop-on-release tests validate actual timing behavior through INPUT_CONFIG constants",
+    "All magic numbers eliminated from production code (particle.js, input.js, playfield.js)",
+    "particle.test.js updated to use PARTICLE_CONFIG constants instead of hardcoded values",
+    "game.js catch block now provides observable error logging"
+  ],
+  "risks": [
+    "Visual modules (renderer.js, ui.js) still have no automated tests - regressions in rendering would not be caught by CI",
+    "The CustomEvent + Object.defineProperty test pattern in input.test.js is a workaround for Node.js not having native KeyboardEvent; if the input handler's event property access pattern changes, tests may silently break",
+    "No coverage metrics available since @vitest/coverage-v8 is not installed"
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-007",
+  "iteration": 1,
+  "scores": {
+    "architecture": 8.5,
+    "code_quality": 7.8,
+    "security": 9.0,
+    "test_coverage": 7.5
+  },
+  "score": 8.2,
+  "issues": [
+    "CRITICAL: renderer.js 和 main.js 中关卡选择界面的布局常量 (cols=4, btnSize=70, gap=16, startY=90) 重复定义且未提取到 config.js，属于未集中管理的魔法数字",
+    "renderer.js 中存在多处未提取到 config.js 的硬编码数字: boxMargin=4 (L169), 玩家光晕偏移 radius+6 (L230), 眼睛偏移比例 0.3/0.5 (L245-249), 目标光晕 radius+4 (L119), 字体大小 'bold 28px'/'bold 20px'/'11px'/'18px'/'bold 32px'/'bold 36px' 等全部硬编码",
+    "game.js 使用下划线前缀的内部属性 _boxOnTarget 和 _levelComplete 污染游戏状态对象，这是一种反模式，应该通过独立的事件系统或返回元数据的方式传递",
+    "game.js 的 move() 函数 (L79) 中手动构造 prevState 快照与 createGameState 返回的结构不一致，快照仅包含 playerPos/boxPositions/moves，缺少 walls/targets/width/height",
+    "main.js 的 processLevelSelectActions() 函数 (L156-170) 实质上是空操作 -- 循环体内没有有效的关卡选择逻辑，只是 continue 和 return，数字键选关功能未实现",
+    "renderer.js 中 drawTargets() 函数的 rgba 颜色值 'rgba(231, 76, 60, ...)' 直接硬编码而非使用 config 中的 RENDER.TARGET_COLOR",
+    "main.js 中关卡选择的点击处理 setupCanvasClick() 与 renderer.js 中 drawLevelSelect() 的布局计算逻辑完全重复 (cols, btnSize, gap, startX, startY 计算公式)，违反 DRY 原则",
+    "game.js 第 119 行 nextUnlocked = Math.min(currentLevelIndex + 2, LEVELS.length) 中的 +2 逻辑不直观，缺少注释说明为何是 +2 而非 +1"
+  ],
+  "suggestions": [
+    "将关卡选择界面的布局常量 (LEVEL_SELECT_COLS, LEVEL_SELECT_BTN_SIZE, LEVEL_SELECT_GAP, LEVEL_SELECT_START_Y) 提取到 config.js 的 RENDER 或新增 LEVEL_SELECT 配置对象中",
+    "将 renderer 中所有硬编码的视觉参数 (boxMargin, playerGlowOffset, eyeOffsetRatio, font sizes) 提取到 config.js，确保配置集中管理",
+    "引入事件总线或回调机制替代 game state 上的 _boxOnTarget / _levelComplete 内部标记，保持游戏状态的纯粹性",
+    "实现 main.js 中 processLevelSelectActions 的数字键选关功能，目前该函数为空壳",
+    "抽取关卡选择布局计算为独立函数或常量，消除 renderer.js 和 main.js 之间的代码重复",
+    "game.js move() 中的 prevState 快照应使用统一的序列化方法，或与 createGameState 的结构保持一致",
+    "为 nextUnlocked = currentLevelIndex + 2 添加行内注释解释语义 (currentLevelIndex 是 0-based，+2 表示解锁 index+1 即下一关)",
+    "考虑对 isLevelComplete 等高频调用函数优化 Set 的遍历方式，使用 for...of 配合提前退出"
+  ],
+  "improvements": [
+    "game.js undo()/redo() 中对 gameState 的部分更新 (...spread) 每次都创建新对象但保留旧的 walls/targets 引用，应改为完整深拷贝或仅拷贝可变部分并做文档说明",
+    "history.js 的 deepClone 使用 JSON.parse(JSON.stringify()) 有性能局限，对包含 Set 的对象会丢失数据 -- 当前 gameState 的 undo/redo 没有经过 history 模块的 deepClone (game.js 手动构造快照)，但 history 自身的 push 使用了 deepClone，两套序列化逻辑不一致",
+    "renderer.js 中 drawFloors 使用双重循环遍历全部格子但每次设置 fillStyle 即使值相同，可以做条件判断优化",
+    "particle.js 的 update() 使用 splice 删除元素，在大量粒子时 O(n) 复杂度较高，可考虑使用过滤替换",
+    "input.js 的 KEY_MAP 支持大小写字母 (w/W) 但 Ctrl 键映射 (CTRL_KEY_MAP) 只在 ctrlOrMeta 为 true 时生效，未处理 Ctrl+大写字母的情况 (虽然实际中少见)",
+    "main.js 中 lastTime 变量定义为模块级全局，如果页面隐藏后恢复可能导致首帧 dt 过大，已有 Math.min(dt, 100) 保护但建议使用 performance.now() 初始化"
+  ],
+  "risks": [
+    "game.js 使用带前缀属性 (_boxOnTarget, _levelComplete) 在 gameState 上传递临时事件，如果后续需要序列化状态 (如保存/加载) 可能造成问题",
+    "history 模块的 deepClone 和 game.js 中手动浅拷贝两种状态复制方式混用，可能导致状态管理不一致的隐患",
+    "关卡选择的点击事件处理 (main.js) 和渲染 (renderer.js) 使用相同的布局计算公式但分别维护，未来修改一处时容易遗漏另一处",
+    "main.js 中 snapshot.gameState._boxOnTarget = null 和 snapshot.gameState._levelComplete = false 直接修改了 getSnapshot 返回的对象内部状态，这是一个副作用"
+  ],
+  "architecture_issues": [
+    "game state 对象承担了两个职责: (1) 持久化的游戏状态 (2) 临时的渲染事件信号 (_boxOnTarget, _levelComplete)，违反单一职责原则",
+    "main.js 既作为入口文件又包含关卡选择的点击处理逻辑和事件分发逻辑，职责偏重，可考虑拆分",
+    "关卡选择界面的布局参数在 renderer 和 main 两处分别计算，缺少共享的布局模块"
+  ],
+  "code_style_violations": [
+    "renderer.js 存在大量未提取到 config.js 的硬编码数值 (字体大小、间距、偏移量)，不符合 NFR-006 要求的 'config.js 集中管理常量'",
+    "game.js 第 119 行 currentLevelIndex + 2 中的 2 是魔术数字，未使用命名常量",
+    "main.js 第 198-208 行 setupCanvasClick 中的 cols=4, btnSize=70, gap=16 与 renderer.js 第 284-287 行完全重复",
+    "renderer.js drawTargets() 中直接硬编码 rgba(231, 76, 60, ...) 而非使用 config 中已定义的 RENDER.TARGET_COLOR (#e74c3c)"
+  ],
+  "dimensions": {
+    "architecture": {
+      "score": 8.5,
+      "findings": [
+        "模块划分清晰: config/levels/gameState/history/particle/state/game/renderer/input/ui/main 各司其职",
+        "核心游戏逻辑 (core/) 与渲染/IO 完全分离，core/ 下无 DOM 依赖",
+        "工厂函数模式贯穿始终，与项目约定一致",
+        "状态机设计合理，转换矩阵约束合法状态流转"
+      ],
+      "issues": [
+        "game state 混入临时事件标记 (_boxOnTarget, _levelComplete) 污染状态对象",
+        "关卡选择布局计算散落在 renderer 和 main 两处",
+        "main.js 职责过重 (入口 + 事件分发 + 点击处理 + 动画管理)"
+      ]
+    },
+    "code_quality": {
+      "score": 7.8,
+      "findings": [
+        "JSDoc 注释覆盖所有公共函数",
+        "ES Module 使用规范，import/export 清晰",
+        "命名语义化 (createGameState, movePlayer, isLevelComplete 等)",
+        "纯函数设计保证核心逻辑可测试"
+      ],
+      "issues": [
+        "renderer.js 中存在约 20+ 处硬编码数字未提取到 config.js",
+        "关卡选择布局代码在 renderer 和 main 中重复",
+        "processLevelSelectActions() 是空壳函数",
+        "nextUnlocked = currentLevelIndex + 2 缺少注释"
+      ]
+    },
+    "security": {
+      "score": 9.0,
+      "findings": [
+        "ui.js 明确避免 innerHTML，使用 textContent 更新 DOM",
+        "无 eval/document.write 等危险 API 调用",
+        "localStorage 操作在 game.js 中有 null 保护",
+        "输入管理器对未知按键静默忽略，无注入风险"
+      ],
+      "issues": [
+        "index.html 中无 CSP (Content-Security-Policy) meta 标签",
+        "main.js 直接操作 snapshot 内部属性 (_boxOnTarget = null) 无保护"
+      ]
+    },
+    "test_coverage": {
+      "score": 7.5,
+      "findings": [
+        "8 个测试文件，113 个测试用例，全部通过",
+        "核心纯函数 (gameState, history, levels, state, input) 测试充分",
+        "renderer 测试使用 mock canvas context 方案合理",
+        "边界用例覆盖: 空栈 undo/redo、越界索引、锁关关卡选择"
+      ],
+      "issues": [
+        "game.test.js 中部分测试使用条件跳过 (if moves > 0)，降低了断言的确定性",
+        "缺少完整的通关流程集成测试 (从开始到推完所有箱子完成关卡)",
+        "缺少 undo/redo 与关卡完成的交互测试 (undo 后重新完成是否正常)",
+        "processLevelSelectActions 空函数导致关卡选择的数字键输入路径无测试",
+        "未发现 noop/pass 测试，但条件跳过模式降低了测试可靠性"
+      ]
+    }
+  },
+  "summary": "推箱子游戏实现了完整的模块化架构，核心游戏逻辑为纯函数、无 DOM 依赖，与项目既有代码风格 (工厂函数、JSDoc、ES Modules) 保持一致。113 个测试全部通过。主要问题集中在: (1) renderer.js 和 main.js 中存在大量未提取到 config.js 的硬编码魔法数字 (字体大小、间距、布局参数)，违反 NFR-006 的常量集中管理要求; (2) 关卡选择界面布局计算在 renderer 和 main 中重复，违反 DRY 原则; (3) game.js 使用下划线前缀属性传递临时事件，污染游戏状态; (4) 关卡选择的数字键功能 (processLevelSelectActions) 为空实现。安全方面表现良好，无 innerHTML/XSS 风险。",
+  "passed": false,
+  "critical_issues": [
+    "renderer.js 和 main.js 中关卡选择布局常量 (cols=4, btnSize=70, gap=16) 重复定义且未提取到 config.js，renderer.js 中 boxMargin=4、字体大小、颜色值等 20+ 处硬编码数字违反 NFR-006 的 'config.js 集中管理常量' 要求",
+    "processLevelSelectActions() 为空实现，关卡选择界面无法通过键盘数字键选关，功能缺失"
+  ],
+  "improvement_suggestions": [
+    "将 renderer.js 和 main.js 中所有硬编码的视觉参数、布局常量、字体配置提取到 config.js",
+    "实现 processLevelSelectActions 中的数字键选关功能",
+    "抽取关卡选择布局计算为独立的共享函数",
+    "使用事件回调机制替代 game state 上的 _boxOnTarget / _levelComplete 标记",
+    "消除 game.test.js 中的条件跳过模式，使用确定性测试"
+  ]
+}

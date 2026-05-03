@@ -1,0 +1,90 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-004",
+  "iteration": 1,
+  "score": 8.8,
+  "dimensions": {
+    "architecture": {
+      "score": 9.0,
+      "findings": [
+        "Module decomposition closely follows the requirements spec: config, core (ball, paddle, brick, collision, particle, powerup, game), input, state, renderer, main. Each module has a single, well-defined responsibility.",
+        "Game logic and rendering are cleanly separated. The Game class orchestrates subsystems; the Renderer handles all Canvas drawing. This makes the game logic independently testable.",
+        "Collision detection is isolated as pure functions in collision.js, enabling comprehensive unit testing without DOM dependencies.",
+        "State machine in state.js uses a transition table pattern that validates all state changes, preventing illegal transitions.",
+        "ParticleSystem uses an object pool pattern with swap-and-pop removal for O(1) particle deletion, showing awareness of performance constraints.",
+        "The Game class at ~350 lines is slightly large but acceptable given its role as the orchestrator. It delegates well to subsystems.",
+        "Config externalizes all magic numbers into a single module, following the project's own convention."
+      ],
+      "issues": [
+        "The Game._update method handles too many concerns in a single method (input processing, timer countdowns, ball physics, brick collisions, powerup management, level completion). Consider extracting update phases into named private methods like _updateTimers(), _updateBalls(), _updatePowerups().",
+        "Brick.score getter uses current durability rather than original durability to index into BRICK_SCORES, meaning a durability-3 brick that has been hit once yields a durability-2 score. This is a design choice but diverges from the comment 'Score value based on *original* durability'."
+      ]
+    },
+    "code_quality": {
+      "score": 9.0,
+      "findings": [
+        "JSDoc comments are present on all public classes and functions. Module-level docstrings explain each file's purpose.",
+        "Naming is semantic and consistent: reflectBallWalls, reflectBallPaddle, ballBrickCollision, createExplosion, maybeDropPowerup. Function names are self-documenting.",
+        "Pure helper functions are consistently separated from class definitions (clampPaddleX, createBallAbovePaddle, createExplosion, etc.).",
+        "No hardcoded magic numbers in logic files. All constants reference config.js exports.",
+        "The code uses modern ES6+ features appropriately: classes, modules, getters, destructuring, Set, const/let, template literals.",
+        "Error handling is present in localStorage access (try/catch in _loadHighScore and _saveHighScore)."
+      ],
+      "issues": [
+        "Game._update uses a hardcoded 16.67ms decrement for powerup timers (lines 140, 147). This assumes 60fps and will drift if frames are slower/faster. Should use actual delta time from the timestamp parameter.",
+        "The _updateOverlay method sets innerHTML with user-facing score values. While scores are numeric and not user-generated, using innerHTML with template literals is a pattern that could be risky if extended. textContent would be safer.",
+        "renderer.js line 92 uses a ternary chain for the powerup label that could be replaced with a map lookup for extensibility.",
+        "The endFrame() method in InputManager is a no-op with a comment explaining why. This is fine but slightly misleading as a public API method."
+      ]
+    },
+    "security": {
+      "score": 8.5,
+      "findings": [
+        "No server-side code, no network requests, no external API calls. The game is a pure client-side Canvas application.",
+        "No user input is reflected back into HTML without sanitization concerns (scores are numeric-only).",
+        "localStorage access is wrapped in try/catch to handle Safari private browsing and quota errors.",
+        "No eval(), no Function constructor, no dynamic code generation.",
+        "Content Security Policy is not set in the HTML, but since this is a static game with no external dependencies, the risk is minimal."
+      ],
+      "issues": [
+        "innerHTML is used in _updateOverlay (game.js lines 328-333) to render score display. Although the values are numeric and not attacker-controlled, using innerHTML is an unnecessary XSS vector. textContent with DOM manipulation would be safer.",
+        "No Content-Security-Policy meta tag in index.html. For a zero-dependency static game this is low risk, but adding one would be good practice.",
+        "The canvas reads pointer events using getBoundingClientRect without validating that the resulting coordinates are within expected bounds. This is low severity for a game."
+      ]
+    },
+    "test_coverage": {
+      "score": 8.8,
+      "findings": [
+        "92 tests across 6 test files, all passing. Test coverage spans all core modules: Ball, Paddle, Brick, Collision, Particle, ParticleSystem, Powerup.",
+        "Tests cover both happy paths and edge cases: zero-velocity ball setSpeed, dead brick hit, paddle clamping at boundaries, particle lifecycle, powerup cap enforcement.",
+        "Collision tests are particularly thorough: AABB overlap, circle-rect overlap, wall reflection on all 4 sides, paddle reflection at left/center/right positions, collision face detection from all 4 directions.",
+        "Powerup tests cover all 3 types (WIDEN, MULTIBALL, SLOW) including inactive ball filtering for multiball.",
+        "Test structure uses clear describe/it blocks with descriptive names that serve as documentation.",
+        "Tests import from source files directly, following the project's ES module architecture."
+      ],
+      "issues": [
+        "No tests for the GameState state machine (state.js). Transitions, illegal transitions, and convenience getters are all untested.",
+        "No tests for InputManager (input.js). Keyboard/mouse event handling and consumeAction/consumePause behavior are untested.",
+        "No tests for Renderer (renderer.js). While Canvas rendering is hard to unit test, at minimum the _roundRect utility could be tested.",
+        "No tests for the Game class (game.js). The main orchestration logic, level loading, life management, high score persistence, and restart flow are untested.",
+        "No integration tests that verify the full game loop cycle (start -> play -> lose ball -> respawn -> game over).",
+        "The maybeDropPowerup test uses a probabilistic approach (running 200 iterations) which makes the test non-deterministic. Mocking Math.random would make it deterministic.",
+        "Brick.score getter test (line 62-64) verifies score based on current durability but does not test that score changes after hit(), which could reveal the score/durability coupling issue."
+      ]
+    }
+  },
+  "summary": "The Breakout game implementation is well-architected with clean module separation, consistent naming, thorough config externalization, and comprehensive test coverage of core physics/collision modules. The code follows ES module best practices with zero external dependencies beyond Vitest. Key areas for improvement are: (1) the Game._update method should use delta-time for timers instead of hardcoded 16.67ms, (2) innerHTML usage should be replaced with textContent for safety, (3) test coverage gaps exist for state.js, input.js, renderer.js, and game.js. The implementation meets all functional requirements (multi-level, powerups, particles, scoring, lives) and non-functional requirements (ES modules, zero dependencies, dark theme). Overall this is a solid, well-structured codebase.",
+  "passed": false,
+  "critical_issues": [],
+  "improvement_suggestions": [
+    "Replace hardcoded 16.67ms timer decrement in Game._update with actual delta-time calculation from the timestamp parameter to ensure correct powerup durations regardless of frame rate.",
+    "Replace innerHTML usage in _updateOverlay with textContent or DOM element manipulation to eliminate XSS risk.",
+    "Add unit tests for GameState (state.js) covering all valid and invalid transitions.",
+    "Add unit tests for InputManager (input.js) covering key/mouse events and consume methods.",
+    "Add at least basic integration tests for the Game class covering level loading, ball respawn, game over, and restart flow.",
+    "Extract Game._update sub-phases into named private methods for better readability and testability.",
+    "Add a Content-Security-Policy meta tag to index.html as defense-in-depth.",
+    "Consider making maybeDropPowerup tests deterministic by mocking Math.random.",
+    "Fix the Brick.score getter discrepancy: the JSDoc says 'original durability' but the getter uses current durability. Either update the doc or store original durability separately."
+  ]
+}

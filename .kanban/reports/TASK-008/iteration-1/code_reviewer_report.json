@@ -1,0 +1,95 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-008",
+  "iteration": 1,
+  "score": 7.8,
+  "dimensions": {
+    "architecture": {
+      "score": 8.0,
+      "findings": [
+        "Clean separation between core logic (src/core/) and presentation layer (renderer.js, ui.js, main.js)",
+        "Pure function pattern in maze.js, gameState.js, ghostAI.js enables easy testing without DOM",
+        "Factory function pattern (createGame, createRenderer, createInputManager, createUI) used consistently across all modules",
+        "State machine (state.js) is well-decoupled with listener pattern and transition map",
+        "Game controller (game.js) acts as orchestrator integrating all subsystems cleanly",
+        "File structure matches project convention (config.js, core/, state.js, renderer.js, input.js, ui.js, main.js)"
+      ],
+      "issues": [
+        "ARCH-1: game.js directly mutates the supposedly-immutable state object (lines 135-144 set pacman.nextDir; lines 216-218 modify frightenedTimer; lines 219, 237, 349, 379, 404 reassign state.ghosts). While gameState.js exports pure functions that return new state copies, game.js violates this pattern by directly mutating state properties instead of creating new state objects. This creates inconsistency.",
+        "ARCH-2: Ghost house coordinates {x:13, y:14} are hardcoded in two places (game.js line 356, ghostAI.js line 133) instead of being derived from maze data or defined in config.js",
+        "ARCH-3: Level 1 and Level 2 maze maps are identical - LEVEL_MAPS[0] and LEVEL_MAPS[1] contain the same data, providing no actual level variety",
+        "ARCH-4: game.js has a very long file (504 lines) with deeply nested logic; updateGhosts() handles ghost movement, eaten-ghost home detection, and leaving-house logic all in one method"
+      ]
+    },
+    "code_quality": {
+      "score": 7.5,
+      "findings": [
+        "config.js is comprehensive and well-organized with 16 constant groups covering all major subsystems",
+        "JSDoc comments present on all exported functions with @param and @returns annotations",
+        "Consistent code style: factory functions, ES modules, const/let only (no var)",
+        "DRY violation: ghost personality array ['BLINKY','PINKY','INKY','CLYDE'] duplicated in gameState.js (lines 31 and 225)"
+      ],
+      "issues": [
+        "CQ-1: renderer.js contains numerous hardcoded magic numbers not in config.js: wall corner radius r=3 (line 83), ghost door height 4 (line 110), pulse scale 0.3 (line 137), glow alpha 0.3+0.2 (line 147), glow radius multiplier 1.5 (line 150), ghost body offset 0.2 (line 234), ghost bottom offset 0.8 (line 237), wave heights 4/-2 (line 242), frightened eye size 2 (line 257-258), eye offset 3 (lines 257-258, 273-276, 285-288), pupil offset 1.5 (line 281), flash interval 200 (line 220), pupil color '#0000ff' (line 280), ghost door color '#ffb8ff' (line 104), ghost door height 4 (line 110), white color '#ffffff' (lines 255, 271)",
+        "CQ-2: particle.js hardcodes '#f1c40f' color on lines 153 and 164 instead of using RENDER.PACMAN_COLOR or THEME.ACCENT",
+        "CQ-3: ghostAI.js hardcodes maze dimensions (28, 31) for frightened random targeting on line 135, which is fragile if maze size changes",
+        "CQ-4: gameState.js hardcodes ghost house delay multiplier 3000 on lines 40 and 235 instead of using ANIM.GHOST_LEAVE_HOUSE_DELAY",
+        "CQ-5: game.js hardcodes score float y-offset of 10 pixels on line 430 instead of using a config constant",
+        "CQ-6: input.js hardcodes minSwipe distance of 30 on line 96 instead of using a config constant"
+      ]
+    },
+    "security": {
+      "score": 9.5,
+      "findings": [
+        "No innerHTML usage anywhere in source code - ui.js uses textContent and createElement only",
+        "No eval() or Function() constructor usage",
+        "No dynamic code injection vectors found",
+        "localStorage usage in ui.js is properly wrapped in try/catch for access denied scenarios",
+        "No external network requests or resource loading",
+        "User input (keyboard) is mapped through a whitelist KEY_MAP, unmapped keys are silently ignored"
+      ],
+      "issues": [
+        "SEC-1: Minor: ui.js reads from localStorage without input validation (line 75) - parseInt could return NaN if storage is corrupted, though the || '0' default mitigates this"
+      ]
+    },
+    "test_coverage": {
+      "score": 6.3,
+      "findings": [
+        "122 tests across 9 test files, all passing",
+        "Overall statement coverage: 89.98%, branch coverage: 85.1%, function coverage: 91.42%",
+        "maze.js and state.js achieve 100% coverage",
+        "gameState.js achieves 98.4% coverage",
+        "game.js has the lowest coverage at 75.79% statements, 67.6% branches"
+      ],
+      "issues": [
+        "TC-1: Noop/weak assertion in game.test.js line 122: expect(finalSnap.state.score).toBeGreaterThanOrEqual(0) is always true since score starts at 0 and only increases - this test cannot fail",
+        "TC-2: Weak assertion in game.test.js line 101: expect(snap.state).toBeDefined() after Pac-Man movement test does not verify movement actually happened",
+        "TC-3: Weak assertions in ghostAI.test.js lines 158-159: expect(result.x).toBeGreaterThanOrEqual(0) is always true for valid maze positions",
+        "TC-4: game.js (main controller) at 75.79% statement coverage and 67.6% branch coverage - the most complex module has the lowest coverage. Key uncovered areas include: ghost eaten-to-home logic, ghost leaving house movement, frightened timer expiry, mode switching, collision handling (eating ghost vs Pac-Man death), level complete flow, dying animation flow",
+        "TC-5: input.js bindTouch() method (lines 79-106) has 0% coverage - touch controls are completely untested",
+        "TC-6: renderer.js is excluded from coverage configuration (vitest.config.js only includes src/core/**/*.js, src/state.js, src/input.js), and the 5 renderer tests only verify no-throw behavior and call counts",
+        "TC-7: ui.js has zero test coverage - not included in coverage configuration and no test file exists"
+      ]
+    }
+  },
+  "summary": "The Pac-Man game implementation demonstrates solid architectural decisions with clean module separation, consistent factory function patterns, and comprehensive pure function decomposition for core game logic. config.js is well-structured with 16 constant groups. However, the review reveals significant code quality concerns: renderer.js contains approximately 20+ hardcoded magic numbers not in config.js, violating NFR-004. game.js directly mutates the state object despite gameState.js exporting immutable pure functions, creating architectural inconsistency. Test coverage has notable gaps: game.js (the most complex module) only achieves 67.6% branch coverage, several assertions are weak/noop (always true), and renderer.js and ui.js have no meaningful coverage. Security is strong with zero innerHTML usage and proper input sanitization.",
+  "passed": false,
+  "critical_issues": [
+    "CQ-1: renderer.js has 20+ hardcoded magic numbers (colors, sizes, offsets) not in config.js, directly violating NFR-004 and AC-009",
+    "ARCH-1: game.js directly mutates state object properties, inconsistent with the immutable pattern in gameState.js",
+    "TC-4: game.js branch coverage is only 67.6% - key gameplay paths (collision, ghost AI modes, level transitions) are undertested"
+  ],
+  "improvement_suggestions": [
+    "Extract all hardcoded numbers in renderer.js to config.js RENDER or new GHOST_RENDER constants (wall radius, ghost body offsets, eye offsets, wave heights, colors)",
+    "Extract hardcoded colors in particle.js (#f1c40f) to use RENDER.PACMAN_COLOR or add PARTICLE.DEATH_COLOR constant",
+    "Remove maze dimension hardcoding in ghostAI.js line 135 - pass width/height as parameters or derive from maze data",
+    "Add ghost house entrance position to config.js or derive from maze.ghostDoorPositions to eliminate {x:13,y:14} duplication",
+    "Fix game.js to avoid direct state mutation - either fully embrace mutation with clear documentation or use immutable patterns consistently",
+    "Make LEVEL_MAPS[1] a distinct maze layout to provide actual level variety",
+    "Replace weak assertions in tests with meaningful checks (e.g., verify score > 0 after collecting dots, verify position change after movement)",
+    "Add dedicated test file for ui.js covering DOM update behavior",
+    "Add bindTouch() tests to input.test.js using mock touch events",
+    "Increase game.js branch coverage by testing collision scenarios, ghost mode transitions, dying/game-over flow, and level complete progression",
+    "Extract ghost personality array to config.js to eliminate duplication in gameState.js"
+  ]
+}

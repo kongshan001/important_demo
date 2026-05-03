@@ -1,0 +1,80 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-010",
+  "iteration": 2,
+  "score": 9.15,
+  "dimensions": {
+    "architecture": {
+      "score": 9.3,
+      "findings": [
+        "Module separation remains clean: config.js centralizes constants, core/ holds pure game logic (grid, pathfinder, gameState, particle, game), renderer handles Canvas drawing, input manages events, ui manages DOM panel, state manages FSM, main.js orchestrates the loop",
+        "Iteration 2 additions are architecturally sound: particle integration in game.js uses reference equality for match detection, hint auto-shuffle in gameState.js preserves immutability, renderer tileCenter moved to closure for clamping access",
+        "Factory function pattern consistently maintained across all modules",
+        "Pure function design for core modules (pathfinder, grid, gameState) preserved -- all immutable state updates via spread operator",
+        "New PARTICLE constants group (REMOVE_SPEED, COMBO_SPEED, CELEBRATION_SPEED, COMBO_COLORS, CELEBRATION_COLORS, REMOVE_COLOR) properly organized in config.js",
+        "UI_DEFAULTS and RENDER offset constants added to config.js in well-organized semantic groups",
+        "The animTimer mutable state in game.js remains a minor architectural concern from iteration 1 but is acceptable given the animation lifecycle management requirements"
+      ],
+      "issues": [
+        "DRY violation: tilePixelCenter() in game.js (lines 25-30) and tileCenter() in renderer.js (lines 44-51) duplicate the grid-to-pixel coordinate conversion formula. Both compute x = BORDER_PADDING + col * step + TILE_SIZE/2 and y = BORDER_PADDING + row * step + TILE_SIZE/2. The renderer version adds clamping for virtual border coordinates, but the core conversion logic is duplicated. This should be extracted to a shared utility function, with the renderer version adding clamping as a wrapper"
+      ]
+    },
+    "code_quality": {
+      "score": 8.9,
+      "findings": [
+        "Major iteration 1 magic number issues resolved: game.js now uses ANIM.PATH_DISPLAY_MS and ANIM.MS_TO_S, renderer.js uses GRID.EMPTY and RENDER.* offset constants, ui.js uses ACTION.* constants, main.js uses ANIM.MAX_DT_MS",
+        "config.js well-organized with 17 constant groups: GAME_STATE, ACTION, LEVELS, GRID, RULE, SCORE, RENDER, ANIM, PARTICLE, THEME, UI_TEXT, PATTERN_THEMES, STORAGE, UI_DEFAULTS, INPUT -- total 166 lines of centralized configuration",
+        "New UI_DEFAULTS object properly encapsulates default display values (LEVEL: 1, SCORE: 0, TIMER: 180, COMBO: 0)",
+        "JSDoc comments consistently maintained on all exported functions",
+        "All 138 tests pass across 10 test files with clean output"
+      ],
+      "issues": [
+        "REMAINING MAGIC NUMBER: particle.js line 47 -- p.size *= 0.99 uses hardcoded decay factor instead of a config constant like PARTICLE.SIZE_DECAY. This was flagged in iteration 1 but not fixed",
+        "REMAINING MAGIC NUMBER: ui.js line 55 -- fsmState === 'PLAYING' uses bare string instead of importing GAME_STATE and using GAME_STATE.PLAYING. GAME_STATE is not even imported in ui.js",
+        "REMAINING MAGIC NUMBER: main.js line 37 -- lastTime === 0 ? 16 uses hardcoded initial frame time (16ms = ~60fps) instead of a config constant like ANIM.INITIAL_DT or ANIM.FRAME_TIME",
+        "REMAINING MAGIC NUMBER: gameState.js line 133 -- dt / 1000 uses hardcoded 1000 for ms-to-seconds conversion instead of importing ANIM.MS_TO_S. This was not caught in iteration 1 but follows the same pattern as the game.js fix"
+      ]
+    },
+    "security": {
+      "score": 9.5,
+      "findings": [
+        "Zero innerHTML usage confirmed across all modules -- all DOM operations use textContent and createElement only",
+        "No eval(), Function(), or dynamic code execution patterns found",
+        "Canvas rendering uses safe drawing APIs (fillRect, fillText, arc, lineTo) with no dynamic string construction",
+        "Input handling properly validates grid boundaries before processing tile clicks",
+        "localStorage key is a simple constant string with no dynamic injection risk",
+        "ES Modules architecture prevents global scope pollution",
+        "No network requests or external data sources in the game code"
+      ],
+      "issues": [
+        "No security issues found in this iteration. The codebase maintains its clean security posture from iteration 1"
+      ]
+    },
+    "test_coverage": {
+      "score": 8.9,
+      "findings": [
+        "All 138 tests pass across 10 test files with 0 failures",
+        "Test organization is clean: unit tests per module (grid, pathfinder, state, gameState, particle, renderer, input, ui), plus game.test.js for controller tests and integration.test.js for end-to-end flows",
+        "Core module tests remain comprehensive: pathfinder.js 21 tests covering 0/1/2-turn paths and virtual border edges, gameState.js 21 tests covering state transitions and combo scoring, grid.js 17 tests covering generation and shuffling",
+        "Integration tests cover complete game flow: start/pause/resume/reset, hint/shuffle exhaustion, timer countdown, level progression, grid generation for all levels",
+        "Iteration 2 fixes are backward-compatible and all existing tests still pass without modification"
+      ],
+      "issues": [
+        "No new tests added for iteration 2 fixes. Specifically: (1) no test for particle effect triggering on match (the new code in game.js update() that calls addRemoveEffect/addComboEffect/addCelebrationEffect), (2) no test for hint auto-shuffle when no valid moves exist (the new code in gameState.js useHint() that calls shuffleGrid when findHint returns null), (3) no test for the animated removing-tiles renderer behavior (time-based interpolation), (4) no test for combo flash overlay rendering",
+        "grid.js shuffleGrid fallback path (all SHUFFLE_ATTEMPTS fail) remains untested from iteration 1",
+        "renderer.js test coverage remains at only 6 tests -- the new drawHintHighlight path rendering, drawRemovingTiles animation, and combo flash overlay are not tested",
+        "gameState.js checkAndAutoShuffle auto-shuffle branch remains only indirectly tested through integration tests, not with a direct unit test"
+      ]
+    }
+  },
+  "summary": "Iteration 2 successfully addresses 6 of the 11 magic number issues flagged in iteration 1, plus adds significant functional improvements (particle integration, hint path drawing, animated tile removal, combo flash overlay, hint auto-shuffle). The architecture remains clean and well-organized. However, 4 magic numbers remain unfixed: particle.js 0.99 decay factor, ui.js bare 'PLAYING' string, main.js hardcoded 16 initial dt, and gameState.js hardcoded 1000 in updateTimer. Additionally, no new tests were added for the iteration 2 fixes, leaving new code paths untested. The DRY violation between tilePixelCenter (game.js) and tileCenter (renderer.js) should be addressed. Security posture remains excellent with no issues found.",
+  "passed": true,
+  "critical_issues": [],
+  "improvement_suggestions": [
+    "Extract the remaining 4 magic numbers: (1) add PARTICLE.SIZE_DECAY = 0.99 to config.js and use it in particle.js line 47, (2) import GAME_STATE in ui.js and replace 'PLAYING' with GAME_STATE.PLAYING on line 55, (3) add ANIM.INITIAL_DT = 16 to config.js and use it in main.js line 37, (4) import ANIM in gameState.js and replace dt / 1000 with dt / ANIM.MS_TO_S on line 133",
+    "Add tests for iteration 2 new features: (1) test particle effect triggering in game.test.js by verifying getParticleSystem() returns particles after a match, (2) test useHint auto-shuffle when findHint returns null in gameState.test.js, (3) test drawRemovingTiles animation progression in renderer.test.js, (4) test combo flash overlay rendering in renderer.test.js",
+    "Extract shared grid-to-pixel coordinate conversion to a utility function (e.g., in config.js or a new utils.js) to eliminate the DRY violation between game.js tilePixelCenter() and renderer.js tileCenter(). The renderer version can then add clamping on top of the shared base function",
+    "Add a test for the grid.js shuffleGrid fallback path where all SHUFFLE_ATTEMPTS fail to produce a grid with valid moves",
+    "Add a direct unit test for gameState.js checkAndAutoShuffle covering the case where hasValidMove returns false"
+  ]
+}

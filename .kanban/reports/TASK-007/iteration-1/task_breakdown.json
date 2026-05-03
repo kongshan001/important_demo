@@ -1,0 +1,158 @@
+{
+  "task_id": "TASK-007",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "项目初始化与配置模块",
+      "description": "创建项目基础结构: package.json, vitest.config.js, index.html, css/style.css, src/config.js。config.js 包含所有游戏常量: 网格尺寸、单元格大小、颜色主题、关卡状态枚举、动画参数、粒子配置、localStorage 键名等。index.html 包含游戏 canvas 和侧边面板 DOM 结构。CSS 采用暗色主题风格，与 tetris 游戏一致。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/package.json",
+        "games/sokoban/vitest.config.js",
+        "games/sokoban/index.html",
+        "games/sokoban/css/style.css",
+        "games/sokoban/src/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "关卡数据与解析模块",
+      "description": "实现关卡数据存储和解析。src/core/levels.js 导出关卡数组，每关包含 id、name、map (二维数组, 用字符编码: '#'=墙, ' '=地板, '.'=目标点, '$'=箱子, '@'=玩家, '+'=玩家在目标点上, '*'=箱子在目标点上)。提供 parseLevel() 纯函数将原始地图数据解析为结构化游戏状态 { walls, floors, targets, boxes, player }。至少包含 5 个经典关卡。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/src/core/levels.js",
+        "games/sokoban/test/levels.test.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-003",
+      "title": "游戏状态与移动逻辑(纯函数)",
+      "description": "实现核心游戏逻辑纯函数。src/core/gameState.js 包含: createGameState(levelData) 创建初始状态, movePlayer(state, direction) 返回新状态或 null(无效移动), isLevelComplete(state) 检查所有目标点是否被覆盖, getValidMoves(state) 获取所有合法移动方向。状态结构: { map, playerPos, boxPositions, targetPositions, moves }。所有函数为纯函数，无副作用。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/src/core/gameState.js",
+        "games/sokoban/test/gameState.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-004",
+      "title": "撤销/重做命令系统",
+      "description": "实现命令模式的撤销/重做系统。src/core/history.js 导出 createHistory() 工厂函数，维护 undoStack 和 redoStack。push(state) 记录操作前的状态快照, undo() 弹出 undoStack 返回上一状态并压入 redoStack, redo() 弹出 redoStack 恢复状态, canUndo()/canRedo() 查询。每次 movePlayer 前记录快照。纯数据操作，不依赖 DOM。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/src/core/history.js",
+        "games/sokoban/test/history.test.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-005",
+      "title": "粒子特效系统",
+      "description": "实现粒子特效系统。src/core/particle.js 导出 createParticle(x, y, color) 和 createParticleSystem() 工厂函数。粒子系统支持: emit(x, y, count, color) 发射粒子, boxOnTargetEffect(x, y) 箱子到达目标的庆祝特效, levelCompleteEffect(width, height) 通关全屏庆祝, update(dt) 更新粒子物理, particles() 获取活跃粒子。与 tetris 的粒子系统架构一致。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/sokoban/src/core/particle.js",
+        "games/sokoban/test/particle.test.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-006",
+      "title": "状态机模块",
+      "description": "实现游戏状态机。src/state.js 使用工厂函数模式，状态包括: LEVEL_SELECT (关卡选择), PLAYING (游戏中), LEVEL_COMPLETE (通关), PAUSED (暂停)。定义合法状态转换，提供 transition()、reset()、onStateChange()、isXxx() 等方法。与 tetris 的状态机架构一致。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/src/state.js",
+        "games/sokoban/test/state.test.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-007",
+      "title": "游戏主控制器",
+      "description": "实现游戏主控制器。src/core/game.js 协调各子系统: gameState (关卡状态)、history (撤销/重做)、stateMachine (状态机)、particleSystem (粒子)、levelManager (关卡选择与进度)。提供: startLevel(levelIndex) 加载关卡, move(direction) 执行移动(含推动判定), undo()/redo() 撤销重做, resetLevel() 重置当前关卡, update(dt) 更新逻辑, getSnapshot() 获取渲染快照。记录步数和最佳成绩到 localStorage。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/src/core/game.js",
+        "games/sokoban/test/game.test.js"
+      ],
+      "dependencies": ["ST-002", "ST-003", "ST-004", "ST-005", "ST-006"]
+    },
+    {
+      "id": "ST-008",
+      "title": "Canvas 渲染器",
+      "description": "实现 Canvas 渲染器。src/renderer.js 导出 createRenderer(canvas) 工厂函数，负责绘制: 网格、墙壁(带3D效果)、地板、目标点(脉冲发光效果)、箱子(未到位/到位不同颜色)、玩家角色。支持平滑动画: drawWithAnimation(snapshot, animState) 根据 animState 中的位移进度做 lerp 过渡绘制。绘制粒子特效。绘制覆盖层(关卡选择、通关、暂停)。暗色主题配色。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/src/renderer.js",
+        "games/sokoban/test/renderer.test.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-009",
+      "title": "输入管理器",
+      "description": "实现输入管理器。src/input.js 导出 createInputManager() 和 Actions 枚举 (MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, UNDO, REDO, RESET, SELECT_LEVEL, PAUSE)。映射: 方向键/WASD=移动, Z/Ctrl+Z=撤销, Y/Ctrl+Y=重做, R=重置, ESC=关卡选择, P=暂停。使用事件消费模式(consumeActions)。与 tetris 的输入管理器架构一致。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/src/input.js",
+        "games/sokoban/test/input.test.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-010",
+      "title": "UI 面板与关卡选择",
+      "description": "实现 UI 面板管理。src/ui.js 导出 createUI() 工厂函数，管理侧边面板的 DOM 元素更新: 当前关卡名、步数、最佳记录、操作提示。同时负责关卡选择界面的渲染(可在 canvas 上或 DOM 中实现)。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/sokoban/src/ui.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-011",
+      "title": "主入口与游戏循环",
+      "description": "实现主入口文件。src/main.js 初始化所有子系统: canvas、stateMachine、particleSystem、game、renderer、ui、input。启动 requestAnimationFrame 游戏循环: 处理输入 -> 更新动画状态 -> 更新粒子 -> 渲染画面 -> 更新 UI。处理平滑动画的计时器(玩家和箱子的位移过渡)。与 tetris 的 main.js 架构一致。",
+      "priority": "high",
+      "estimated_files": [
+        "games/sokoban/src/main.js"
+      ],
+      "dependencies": ["ST-006", "ST-007", "ST-008", "ST-009", "ST-010"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "games/sokoban/package.json",
+      "games/sokoban/vitest.config.js",
+      "games/sokoban/index.html",
+      "games/sokoban/css/style.css",
+      "games/sokoban/src/config.js",
+      "games/sokoban/src/core/levels.js",
+      "games/sokoban/src/core/gameState.js",
+      "games/sokoban/src/core/history.js",
+      "games/sokoban/src/core/particle.js",
+      "games/sokoban/src/core/game.js",
+      "games/sokoban/src/state.js",
+      "games/sokoban/src/renderer.js",
+      "games/sokoban/src/input.js",
+      "games/sokoban/src/ui.js",
+      "games/sokoban/src/main.js"
+    ],
+    "modified_files": [],
+    "test_files": [
+      "games/sokoban/test/levels.test.js",
+      "games/sokoban/test/gameState.test.js",
+      "games/sokoban/test/history.test.js",
+      "games/sokoban/test/particle.test.js",
+      "games/sokoban/test/game.test.js",
+      "games/sokoban/test/state.test.js",
+      "games/sokoban/test/renderer.test.js",
+      "games/sokoban/test/input.test.js"
+    ]
+  }
+}

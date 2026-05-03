@@ -1,0 +1,63 @@
+{
+  "task_id": "TASK-001",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "创建项目结构与 HTML 骨架",
+      "description": "创建 snake/ 目录，编写 index.html 作为入口页面。页面包含 Canvas 元素、分数显示区域、等级显示、游戏状态提示层、移动端虚拟方向键容器。引入 style.css 和 game.js。HTML 使用语义化标签，meta viewport 设置确保移动端适配。",
+      "priority": "high",
+      "estimated_files": ["snake/index.html"],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "编写 CSS 样式",
+      "description": "编写 style.css，实现以下样式：页面居中布局、Canvas 边框与背景、分数/等级区域样式、游戏状态提示层（半透明遮罩 + 提示文字）、虚拟方向键按钮样式。使用 CSS 媒体查询实现画布在小屏幕上的自适应缩放。整体视觉风格简洁美观，配色协调。",
+      "priority": "high",
+      "estimated_files": ["snake/style.css"],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "实现游戏引擎核心逻辑",
+      "description": "在 game.js 中实现完整的游戏引擎，包含以下模块：\n\n1. **常量与配置**: 网格大小 (CELL_SIZE)、画布宽高 (COLS x ROWS)、初始速度、速度递增规则、初始蛇长度。\n2. **游戏状态机**: 管理 WAITING / PLAYING / PAUSED / GAME_OVER 四种状态的转换。\n3. **蛇数据结构与移动**: 使用数组存储蛇身坐标，实现 move() 方法（蛇头按方向前进、尾部移除）。方向变更时禁止 180 度反向。\n4. **食物生成**: 随机在空闲格子生成食物，避免与蛇身重叠。\n5. **碰撞检测**: 检测蛇头是否碰墙或碰自身。\n6. **计分与等级**: 分数累加逻辑，每 5 分提升等级，根据等级调整移动间隔时间。\n7. **游戏主循环**: 使用 requestAnimationFrame + 时间累积器控制蛇的移动频率，渲染循环保持 60fps。",
+      "priority": "high",
+      "estimated_files": ["snake/game.js"],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-004",
+      "title": "实现 Canvas 渲染器",
+      "description": "实现 Canvas 2D 渲染功能：\n1. 绘制网格背景（浅色线条划分格子）。\n2. 绘制蛇身：蛇头使用深绿色圆角矩形，蛇身使用浅绿色圆角矩形，相邻格子间无缝连接。\n3. 绘制食物：使用红色圆形。\n4. 绘制游戏状态遮罩：等待开始时显示\"按空格键开始\"，暂停时显示\"已暂停\"，游戏结束时显示\"游戏结束\"和最终分数。",
+      "priority": "high",
+      "estimated_files": ["snake/game.js"],
+      "dependencies": ["ST-003"]
+    },
+    {
+      "id": "ST-005",
+      "title": "实现输入处理",
+      "description": "实现键盘和触摸两种输入方式：\n1. 监听 keydown 事件，处理方向键和 WASD 改变蛇的方向，空格键控制开始/暂停/恢复/重新开始。\n2. 移动端虚拟方向键：为四个方向按钮绑定 touchstart / click 事件，调用相同的方向变更逻辑。\n3. 防止方向键触发页面滚动（preventDefault）。",
+      "priority": "high",
+      "estimated_files": ["snake/game.js"],
+      "dependencies": ["ST-003"]
+    },
+    {
+      "id": "ST-006",
+      "title": "整合测试与最终调优",
+      "description": "将所有模块整合为完整可运行的游戏：\n1. 在浏览器中打开 index.html 验证所有功能（移动、吃食物、碰撞、计分、等级、暂停、重启）。\n2. 检查移动端适配效果。\n3. 修复发现的 bug。\n4. 微调视觉细节（颜色、间距、动画平滑度）。\n5. 确保 game.js 中代码注释完整。",
+      "priority": "medium",
+      "estimated_files": ["snake/index.html", "snake/style.css", "snake/game.js"],
+      "dependencies": ["ST-002", "ST-004", "ST-005"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "snake/index.html",
+      "snake/style.css",
+      "snake/game.js"
+    ],
+    "modified_files": [],
+    "test_files": []
+  }
+}

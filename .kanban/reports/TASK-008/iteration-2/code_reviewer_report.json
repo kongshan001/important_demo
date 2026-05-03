@@ -1,0 +1,111 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-008",
+  "iteration": 2,
+  "scores": {
+    "architecture": 9.0,
+    "code_quality": 8.8,
+    "security": 9.5,
+    "test_coverage": 8.7
+  },
+  "score": 9.0,
+  "dimensions": {
+    "architecture": {
+      "score": 9.0,
+      "findings": [
+        "FIXED (from iter-1): game.js now uses immutable reassignment pattern throughout -- every state update uses spread syntax ({ ...state, ... }) to create new state objects rather than mutating existing properties. Lines 145-155 (processAction), lines 229-240 (frightened timer), lines 253-262 (mode switching), lines 419 (ghost updates) all consistently create new state objects.",
+        "FIXED (from iter-1): Ghost house entrance position {x:13, y:14} is now defined as GHOST_HOUSE constant in config.js (lines 184-187) and imported in both game.js and ghostAI.js, eliminating the duplication.",
+        "FIXED (from iter-1): Level 2 maze (MAZE_LEVEL_2) is now a distinct layout from Level 1 -- different wall configuration with a more open center and additional side corridors.",
+        "Clean module separation maintained: core logic (src/core/), state machine (state.js), rendering (renderer.js), input (input.js), UI panel (ui.js), entry point (main.js), and centralized config (config.js).",
+        "Factory function pattern used consistently across all modules (createGame, createRenderer, createInputManager, createUI, createStateMachine, createParticleSystem).",
+        "Pure function design in gameState.js, ghostAI.js, maze.js, and particle.js -- all exported functions are side-effect-free and testable without DOM.",
+        "State machine (state.js) is well-decoupled with transition map, listener pattern, and clean API (getState, transition, reset, is* helpers).",
+        "game.js getSnapshot() properly encapsulates internal accumulators, exposing only derived values (dyingProgress ratio, timerDone booleans)."
+      ],
+      "issues": [
+        "ARCH-1 (minor): ghostAI.js line 137 still hardcodes maze dimensions (28, 31) for random frightened ghost targeting: Math.floor(Math.random() * 28) and Math.random() * 31. These should be passed as parameters (width/height) like other ghostAI functions, or derived from the maze data. However, this is a low-severity issue since the frightened mode is inherently random and the target does not need to be precise.",
+        "ARCH-2 (minor): game.js updateGhosts() at lines 369-420 still handles ghost movement, eaten-ghost home detection, and leaving-house logic in one method. Consider extracting ghost house management (leaving/eaten) into a separate function for better readability, though this is not a blocking concern."
+      ]
+    },
+    "code_quality": {
+      "score": 8.8,
+      "findings": [
+        "FIXED (from iter-1): renderer.js no longer contains hardcoded magic numbers. All 20+ values previously scattered as literals are now defined in config.js under RENDER, OVERLAY, and UI_TEXT constants. This includes wall corner radius, ghost body offsets, eye spacing, pupil offset, wave heights, colors, flash thresholds, power pellet animation parameters, and ghost door dimensions.",
+        "FIXED (from iter-1): particle.js hardcoded color '#f1c40f' is now replaced with THEME.ACCENT via config import (PARTICLE.DEATH_COLOR and PARTICLE.SCORE_FLOAT_COLOR both reference THEME.ACCENT).",
+        "FIXED (from iter-1): gameState.js now uses ANIM.GHOST_LEAVE_HOUSE_DELAY constant (imported from config.js) instead of hardcoded 3000 on lines 39 and 233.",
+        "FIXED (from iter-1): game.js score float y-offset is now RENDER.SCORE_FLOAT_Y_OFFSET (defined in config.js line 176) instead of hardcoded 10.",
+        "FIXED (from iter-1): input.js now uses INPUT.TOUCH_MIN_SWIPE from config.js (line 96) instead of hardcoded 30.",
+        "FIXED (from iter-1): Ghost personality array is no longer duplicated in gameState.js -- it now imports GHOST_NAMES from config.js (line 7) and uses it on lines 35 and 226.",
+        "FIXED (from iter-1): GHOST_MODE constants (SCATTER, CHASE, FRIGHTENED, EATEN, IN_HOUSE, LEAVING_HOUSE) are used consistently throughout all source files -- no raw string literals found in production code.",
+        "config.js is comprehensive and well-organized with 20 constant groups: CELL, GAME_STATE, DIRECTION, ACTION, GHOST_MODE, GHOST_PERSONALITY, GHOST_NAMES, SCORE, LIVES, THEME, ANIM, RENDER, GHOST_HOUSE, PARTICLE, INPUT, LOOP, LEVEL, UI_TEXT, OVERLAY, STORAGE, CLYDE, PINKY.",
+        "JSDoc comments present on all exported functions with @param and @returns annotations.",
+        "Consistent code style: ES modules, factory functions, const/let only, no var."
+      ],
+      "issues": [
+        "CQ-1 (minor): ghostAI.js line 137 still has hardcoded maze dimensions (28, 31) for frightened random targeting. Should use passed width/height or a config constant.",
+        "CQ-2 (minor): Some tests still use raw string literals instead of config constants: gameState.test.js lines 45-48 use 'BLINKY', 'PINKY' etc. instead of GHOST_PERSONALITY constants; integration.test.js lines 141-142 use 'IN_HOUSE', 'FRIGHTENED' instead of GHOST_MODE constants; integration.test.js line 177 uses 'CHASE' instead of GHOST_MODE.CHASE; gameState.test.js line 106 uses '.' instead of CELL.DOT; gameState.test.js line 153 uses 'CHASE' instead of GHOST_MODE.CHASE. While these are in test files (not production code), using constants would make tests more maintainable.",
+        "CQ-3 (minor): renderer.js drawGameOverScreen (line 401) and drawReadyScreen (line 365) use hardcoded -20 and +20 pixel offsets for text positioning that are not defined in config constants."
+      ]
+    },
+    "security": {
+      "score": 9.5,
+      "findings": [
+        "No innerHTML usage anywhere -- ui.js uses textContent and createElement exclusively (verified lines 40, 44, 58, 65, 87).",
+        "No eval(), Function(), or dynamic code injection vectors found.",
+        "localStorage usage in ui.js is properly wrapped in try/catch blocks for access denied scenarios (lines 73-78, 85-88).",
+        "No external network requests or resource loading -- the game is entirely self-contained.",
+        "User input (keyboard and touch) is mapped through a whitelist KEY_MAP (input.js lines 10-28), unmapped keys are silently ignored.",
+        "Touch input properly calls preventDefault with passive:false to prevent scroll interference.",
+        "All game state is managed in memory with no external data dependencies.",
+        "CSS is static with no dynamic style injection."
+      ],
+      "issues": [
+        "SEC-1 (very minor, same as iter-1): ui.js reads from localStorage without input validation (line 75) -- parseInt could return NaN if storage is corrupted, though the || '0' default mitigates this. The risk is negligible for a client-side game."
+      ]
+    },
+    "test_coverage": {
+      "score": 8.7,
+      "findings": [
+        "FIXED (from iter-1): ui.test.js now exists with comprehensive coverage -- 12 tests covering init, update (score/level/lives/high-score), getHighScore, setHighScore, element null safety, and edge cases (null snapshot, localStorage errors, missing DOM elements).",
+        "FIXED (from iter-1): input.test.js now has bindTouch() tests -- 9 tests covering touchstart/touchend registration, passive:false options, all four swipe directions, short tap for CONFIRM, swipe threshold boundary, and preventDefault calls.",
+        "FIXED (from iter-1): renderer.js is now included in coverage configuration (vitest.config.js line 9 includes 'src/renderer.js').",
+        "FIXED (from iter-1): Weak/noop assertions have been strengthened. game.test.js now uses specific assertions like expect(snapAfter.state).not.toBe(snapBefore.state) for immutability verification (line 102), expect(snap.dyingProgress).toBeCloseTo(0.5, 1) for timer progress (line 302), and expect(snap.readyTimerDone).toBe(true) for timer completion (line 192).",
+        "179 tests across 10 test files, all passing.",
+        "Per-file coverage summary (statements/branches/functions):\n  - maze.js: 100%/100%/100%\n  - state.js: 100%/100%/100%\n  - input.js: 100%/100%/100%\n  - ui.js: 100%/100%/100%\n  - particle.js: 100%/95%/100%\n  - gameState.js: 98%/92%/100%\n  - ghostAI.js: 93%/86%/100%\n  - game.js: 85%/81%/100%\n  - renderer.js: 77%/60%/75%",
+        "game.test.js significantly expanded from ~12 tests to ~35 tests covering collision handling, ghost mode switching, death/game-over flow, level progression, frightened timer, ghost house release, getSnapshot encapsulation, and processAction edge cases.",
+        "Integration tests cover complete game lifecycle: start/ready/playing transitions, dot collection, ghost eating with score verification (200+400+800+1600=3000), power pellet frightened mode, death/restart cycle, pause/resume, and level complete flow.",
+        "Coverage thresholds configured in vitest.config.js: 80% branches, functions, lines, statements."
+      ],
+      "issues": [
+        "TC-1 (moderate): renderer.js coverage remains the lowest at 77% statements, 60% branches, 75% functions. Key untested drawing paths include: drawPacman (mouth animation, direction angles), drawGhost (frightened mode, eaten mode with eye-only rendering, wave bottom rendering), drawDyingOverlay (shrinking animation), drawGameOverScreen, drawPausedScreen, drawLevelCompleteScreen, and drawDots (power pellet glow/pulse animation). While full canvas rendering tests are inherently limited in a Node environment, more branch coverage could be achieved with targeted mock-based assertions.",
+        "TC-2 (minor): ghostAI.js branch coverage is 86% -- the fallback logic in bfsNextDirection (allowing reverse when stuck, line 46-53) and the default case in getGhostTarget (line 179-180) appear to be uncovered.",
+        "TC-3 (minor): game.js test 'should handle CONFIRM from GAME_OVER -> restart at level 1' (lines 153-167) has an incomplete implementation -- the test body contains setup code but does not make a meaningful assertion about the GAME_OVER -> restart flow, noting 'This is covered by integration tests'."
+      ]
+    }
+  },
+  "summary": "The iteration-2 Pac-Man implementation shows substantial improvement across all dimensions flagged in iteration-1. All critical issues from the first review have been addressed: renderer.js magic numbers are fully extracted to config.js (20+ constants), game.js now uses a consistent immutable reassignment pattern, GHOST_MODE constants replace raw strings in all production code, particle.js colors reference config constants, ghost house coordinates are centralized in GHOST_HOUSE, the ghost personality array duplication is eliminated via GHOST_NAMES import, score float offset and touch threshold use config constants, ui.test.js now exists with 12 comprehensive tests, and input.test.js has 9 bindTouch() tests. Test count grew from 122 to 179 (47% increase), game.js branch coverage improved from 67.6% to 81%, and game.js statement coverage improved from 75.8% to 85%. The remaining gaps are: renderer.js at 60% branch coverage (inherent difficulty of testing canvas drawing), ghostAI.js line 137 still hardcodes maze dimensions (28, 31) for random frightened targeting, and some test files still use raw string literals instead of config constants. Architecture is clean with consistent factory function patterns, proper module separation, and a comprehensive centralized config with 20 constant groups. Security remains strong with zero innerHTML, proper input sanitization, and safe localStorage handling.",
+  "issues": [
+    "ghostAI.js line 137 hardcodes maze dimensions (28, 31) for frightened ghost random targeting -- should use passed width/height parameters or a config constant",
+    "renderer.js has 60% branch coverage -- multiple drawing code paths (frightened ghost, eaten ghost, dying animation, overlays) are untested",
+    "Several test files use raw string literals ('BLINKY', 'CHASE', 'IN_HOUSE', '.') instead of imported config constants (GHOST_PERSONALITY, GHOST_MODE, CELL)",
+    "renderer.js lines 365 and 401 use hardcoded pixel offsets (-20, +20) for text positioning not defined in config",
+    "game.test.js GAME_OVER -> restart test (lines 153-167) has an incomplete assertion"
+  ],
+  "suggestions": [
+    "Replace hardcoded 28/31 in ghostAI.js line 137 with maze width/height passed as parameters to getGhostTarget",
+    "Add renderer tests for ghost drawing modes (frightened, eaten, flashing) using mock canvas context with call verification",
+    "Update test files to import and use config constants (GHOST_PERSONALITY, GHOST_MODE, CELL) instead of raw string literals for consistency and maintainability",
+    "Extract overlay text position offsets (-20, +20 in drawGameOverScreen) to OVERLAY config constants",
+    "Complete the GAME_OVER restart test in game.test.js with a meaningful end-to-end assertion"
+  ],
+  "improvements": [
+    "All 3 critical issues from iteration-1 have been fully resolved",
+    "Config constants grew from 16 to 20 groups with proper cross-referencing (e.g., PARTICLE.DEATH_COLOR references THEME.ACCENT, RENDER.BG_COLOR references THEME.BG)",
+    "Test suite expanded by 47% (122 -> 179 tests) with meaningful new assertions including immutability verification",
+    "game.js branch coverage improved from 67.6% to 81% through new collision handling, timer, and mode switching tests",
+    "game.js now has clear JSDoc documenting the immutable reassignment pattern",
+    "ui.test.js provides thorough coverage of DOM update behavior including edge cases (null snapshot, localStorage errors, missing elements)",
+    "input.test.js bindTouch() tests verify all touch interaction paths: tap, swipe directions, threshold boundary, event options"
+  ],
+  "passed": true
+}

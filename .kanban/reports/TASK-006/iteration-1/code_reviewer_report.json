@@ -1,0 +1,66 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-006",
+  "iteration": 1,
+  "scores": {
+    "architecture": 9.0,
+    "code_quality": 8.5,
+    "security": 9.5,
+    "test_coverage": 8.0
+  },
+  "score": 8.75,
+  "issues": [
+    "particle.js lineClearEffect() uses hardcoded values 30 and 15 instead of CELL_SIZE constant from config.js. Lines 98-99: `const px = x + col * 30 + 15` and `const py = row * 30 + 15` should use CELL_SIZE and CELL_SIZE / 2.",
+    "particle.js gameOverEffect() uses hardcoded values 300, 600, and 50. Lines 113-114: `Math.random() * 300` and `Math.random() * 600` should reference CANVAS_WIDTH and CANVAS_HEIGHT. Line 112: `for (let i = 0; i < 50; i++)` should use a named constant.",
+    "particle.js update() uses hardcoded threshold 200 (line 129: `if (particles.length > 200)`) which should be a named constant in PARTICLE_CONFIG.",
+    "input.js uses hardcoded DAS values DAS_DELAY=170 and DAS_RATE=50 (lines 58-59). These should be defined as named constants in config.js for consistency with the project convention that all tuning parameters live in config.js.",
+    "game.js spawnPiece() has a special case for I piece x-adjustment (lines 76-78) that could be fragile. The SPAWN_X calculation in config.js (Math.floor(COLS/2) - 1) does not account for I piece width, leading to a runtime patch instead of a proper spawn position per piece type.",
+    "playfield.js isPieceInHiddenRows() uses a hardcoded 2 (line 102: `piece.y + row < 2`) instead of the HIDDEN_ROWS constant that is already imported in the module.",
+    "input.test.js has test cases with incomplete assertions. The 'should queue action on keydown' test (lines 93-98) contains a comment saying manual dispatch approach is needed but the test body is essentially empty and does not actually test keydown handling."
+  ],
+  "suggestions": [
+    "Extract all hardcoded numeric values from particle.js (30, 15, 50, 200, 300, 600) into PARTICLE_CONFIG in config.js to maintain the single-source-of-truth principle for tuning parameters.",
+    "Move DAS_DELAY and DAS_RATE from input.js into config.js alongside other game tuning constants.",
+    "Consider defining per-piece spawn offsets in config.js or tetromino.js rather than patching spawn position in game.js at runtime.",
+    "The input.test.js file has limited actual keyboard event testing. Consider creating a more robust mock that allows testing the full keydown/keyup flow, DAS timing behavior, and action consumption cycle.",
+    "Add integration-level tests that verify a complete game flow: start -> play -> clear lines -> level up -> game over.",
+    "Consider adding tests for edge cases in game.js: what happens when update() is called with very large dt values (e.g., when browser tab is backgrounded), line clear with a completely full board, spawning when the board is nearly full.",
+    "The vitest config specifies coverage but @vitest/coverage-v8 is not installed. Consider adding it as a devDependency to enable coverage reporting as required by NFR-003."
+  ],
+  "improvements": [
+    "Replace the hardcoded `2` in playfield.js isPieceInHiddenRows() with the imported HIDDEN_ROWS constant for consistency.",
+    "Add JSDoc to the game.js createPiece spawn position adjustment block explaining why I piece needs different spawn x.",
+    "The lineClearEffect method in particle.js receives a `row` parameter but multiplies it by 30 directly. This couples the particle system to the rendering grid size. Consider accepting pixel coordinates instead.",
+    "game.js line 192 calls `particleSystem.lineClearEffect(0, row, playfield[0].length)` but the `row` value here is in grid coordinates (including hidden rows offset). The particle system then multiplies by 30 which means particles appear at wrong Y positions for rows above the visible area. This is a potential rendering bug.",
+    "ui.js uses `typeof document !== 'undefined'` checks for each DOM element (lines 18-21). Consider abstracting this into a single initialization check or a DOM adapter pattern."
+  ],
+  "risks": [
+    "The particle system lineClearEffect uses hardcoded pixel values (30, 15) that are tightly coupled to CELL_SIZE. If CELL_SIZE is ever changed in config.js, the particle effects will be misaligned without any compile-time or runtime error to catch it.",
+    "gameOverEffect() in particle.js uses hardcoded canvas dimensions (300x600) that do not match the actual CANVAS_WIDTH (300) and CANVAS_HEIGHT (600). While the values happen to match, the lack of constant references creates a maintenance risk.",
+    "The bagRandomizer peek() method concatenates currentBag and nextBag on every call (line 75). For large peek counts or frequent calls, this could be optimized, though in practice Tetris only peeks 1-6 pieces."
+  ],
+  "architecture_issues": [
+    "The particle.js module is in src/core/ but has rendering-specific concerns (hardcoded pixel sizes). It would be cleaner if the particle system operated in abstract coordinates and the renderer handled pixel conversion.",
+    "game.js directly reads playfield[0].length (line 192) to pass width to lineClearEffect. This leaks internal playfield implementation details into the particle system call. Should use the COLS constant.",
+    "The separation between renderer.js and ui.js is clean, but renderer.js exports drawCell, drawGrid, drawPlayfield etc. that are only used internally. Only render and clear need to be in the public API."
+  ],
+  "code_style_violations": [
+    "playfield.js imports HIDDEN_ROWS but isPieceInHiddenRows() (line 102) uses literal `2` instead of the constant.",
+    "particle.js does not import CELL_SIZE, CANVAS_WIDTH, CANVAS_HEIGHT from config.js despite depending on their values.",
+    "input.js defines tuning constants (DAS_DELAY, DAS_RATE) locally rather than in the centralized config.js, violating NFR-005 which states 'all constants centralized in config.js'.",
+    "game.js lockCurrentPiece() has empty catch blocks (lines 209-210) with only a comment '// Ignore'. This should at minimum log the error in development mode."
+  ],
+  "summary": "The Tetris game implementation demonstrates strong architecture with clean separation of concerns: pure functions in core modules (tetromino, playfield, lineClear, scoring, bagRandomizer), a state machine for game state transitions, and independent rendering and input systems. All 147 tests pass across 9 test files. The code uses factory functions (createX) consistently, avoiding class-based inheritance. JSDoc documentation is thorough. The main weaknesses are: (1) scattered hardcoded magic numbers in particle.js and input.js that violate the config.js centralization principle, (2) an incomplete input test file that does not actually test keyboard event handling, and (3) a subtle potential bug where lineClearEffect receives grid coordinates but applies pixel conversion without accounting for hidden rows. The code is secure with no XSS vectors (no innerHTML, eval, or document.write), uses textContent for DOM updates, and properly handles localStorage access with try/catch.",
+  "passed": false,
+  "critical_issues": [
+    "particle.js lineClearEffect() and gameOverEffect() use hardcoded pixel values (30, 15, 300, 600) instead of config constants. This creates a silent coupling that will break if CELL_SIZE changes - the most fundamental config value in a grid-based game. This is a code quality defect, not a runtime blocker.",
+    "input.test.js 'should queue action on keydown' test is effectively a no-op - it creates an event but does not verify any behavior. This is a test quality issue that leaves a critical code path (keyboard input handling) untested."
+  ],
+  "improvement_suggestions": [
+    "Import and use CELL_SIZE, CANVAS_WIDTH, CANVAS_HEIGHT in particle.js to eliminate all hardcoded pixel values.",
+    "Move DAS_DELAY and DAS_RATE constants to config.js.",
+    "Fix playfield.js isPieceInHiddenRows() to use HIDDEN_ROWS constant instead of literal 2.",
+    "Implement proper keyboard event testing in input.test.js using a mock EventTarget that sets the code property.",
+    "Install @vitest/coverage-v8 as a devDependency and verify test coverage meets the 80% threshold specified in NFR-003."
+  ]
+}

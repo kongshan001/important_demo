@@ -1,0 +1,182 @@
+{
+  "task_id": "TASK-006",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "项目初始化与配置",
+      "description": "创建 games/tetris/ 目录结构，编写 package.json (ES Modules + Vitest)、vitest.config.js、css/style.css (暗色主题)、index.html 入口文件、src/config.js (所有游戏常量)",
+      "priority": "high",
+      "estimated_files": [
+        "games/tetris/package.json",
+        "games/tetris/vitest.config.js",
+        "games/tetris/index.html",
+        "games/tetris/css/style.css",
+        "games/tetris/src/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "方块定义与旋转纯函数",
+      "description": "实现 7 种标准方块 (I/O/T/S/Z/J/L) 的矩阵定义和旋转计算。编写纯函数: rotateMatrix(matrix, direction) 返回旋转后的新矩阵。支持顺时针和逆时针旋转。方块数据结构包含形状矩阵、颜色、名称。",
+      "priority": "high",
+      "estimated_files": [
+        "games/tetris/src/core/tetromino.js",
+        "games/tetris/test/tetromino.test.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "游戏场地与碰撞检测纯函数",
+      "description": "实现 10x20 游戏场地的数据结构和碰撞检测纯函数。playfield 为二维数组 (20行x10列)，0 表示空，非0 表示已锁定方块。纯函数: isValidPosition(playfield, piece, x, y) 检测方块是否在有效位置；lockPiece(playfield, piece, x, y) 返回锁定后的新场地。",
+      "priority": "high",
+      "estimated_files": [
+        "games/tetris/src/core/playfield.js",
+        "games/tetris/test/playfield.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-004",
+      "title": "行消除纯函数",
+      "description": "实现行消除逻辑的纯函数。clearLines(playfield) 返回 { newPlayfield, linesCleared }。检测满行、消除并使上方行下移。处理同时消除多行 (1-4行) 的边界情况。",
+      "priority": "high",
+      "estimated_files": [
+        "games/tetris/src/core/lineClear.js",
+        "games/tetris/test/lineClear.test.js"
+      ],
+      "dependencies": ["ST-003"]
+    },
+    {
+      "id": "ST-005",
+      "title": "分数与等级系统纯函数",
+      "description": "实现分数计算和等级递进的纯函数。calculateScore(linesCleared, level) 返回对应分数 (100/300/500/800 * level)。calculateLevel(totalLinesCleared) 返回当前等级 (每10行升一级)。getDropInterval(level) 返回当前等级的下落间隔时间。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/tetris/src/core/scoring.js",
+        "games/tetris/test/scoring.test.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-006",
+      "title": "方块生成器 (7-bag 随机)",
+      "description": "实现 7-bag 随机算法的方块生成器。每 7 个方块为一组,打乱顺序后依次输出,确保每种方块均匀出现。next() 返回下一个方块类型,peek() 返回预览方块类型。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/tetris/src/core/bagRandomizer.js",
+        "games/tetris/test/bagRandomizer.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-007",
+      "title": "游戏状态机与主游戏类",
+      "description": "实现 GameStateMachine (WAITING/PLAYING/PAUSED/GAME_OVER 状态转换) 和 Game 主类。Game 类协调所有子系统: 方块管理、下落计时、输入处理、状态切换、游戏循环。包含 requestAnimationFrame 渲染循环和固定步长的逻辑更新。",
+      "priority": "high",
+      "estimated_files": [
+        "games/tetris/src/state.js",
+        "games/tetris/src/core/game.js",
+        "games/tetris/test/state.test.js",
+        "games/tetris/test/game.test.js"
+      ],
+      "dependencies": ["ST-003", "ST-004", "ST-005", "ST-006"]
+    },
+    {
+      "id": "ST-008",
+      "title": "输入管理器",
+      "description": "实现 InputManager 类,处理键盘事件映射: 左右方向键移动、上方向键旋转、下方向键软降、空格硬降、P/ESC 暂停。支持事件消费模式,与 Flappy Bird 的 InputManager 架构一致。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/tetris/src/input.js",
+        "games/tetris/test/input.test.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-009",
+      "title": "粒子系统",
+      "description": "实现 Particle 和 ParticleSystem 类,与 Flappy Bird 项目架构一致。提供 lineClearEffect(x, y, width) 方法在行消除时生成粒子。支持死亡/游戏结束粒子效果。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/tetris/src/core/particle.js",
+        "games/tetris/test/particle.test.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-010",
+      "title": "渲染器 - 游戏场地与方块",
+      "description": "实现 Canvas 渲染模块: 绘制游戏网格、已锁定方块 (带颜色和边框)、当前活动方块、幽灵方块 (半透明落点预览)。每种方块使用独特霓虹色。暗色主题背景。",
+      "priority": "high",
+      "estimated_files": [
+        "games/tetris/src/renderer.js"
+      ],
+      "dependencies": ["ST-007"]
+    },
+    {
+      "id": "ST-011",
+      "title": "渲染器 - UI 面板与信息显示",
+      "description": "渲染右侧信息面板: 下一个方块预览、当前分数、等级、已消除行数。渲染游戏开始提示、暂停覆盖层、游戏结束画面。高分显示。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/tetris/src/ui.js"
+      ],
+      "dependencies": ["ST-010"]
+    },
+    {
+      "id": "ST-012",
+      "title": "主入口文件与集成",
+      "description": "编写 src/main.js 入口文件,在 DOMContentLoaded 时初始化 Canvas、InputManager、Game 实例并启动游戏循环。确保所有模块正确连接,游戏可完整运行。",
+      "priority": "high",
+      "estimated_files": [
+        "games/tetris/src/main.js"
+      ],
+      "dependencies": ["ST-007", "ST-008", "ST-010", "ST-011"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "games/tetris/package.json",
+      "games/tetris/vitest.config.js",
+      "games/tetris/index.html",
+      "games/tetris/css/style.css",
+      "games/tetris/src/config.js",
+      "games/tetris/src/main.js",
+      "games/tetris/src/state.js",
+      "games/tetris/src/input.js",
+      "games/tetris/src/renderer.js",
+      "games/tetris/src/ui.js",
+      "games/tetris/src/core/tetromino.js",
+      "games/tetris/src/core/playfield.js",
+      "games/tetris/src/core/lineClear.js",
+      "games/tetris/src/core/scoring.js",
+      "games/tetris/src/core/bagRandomizer.js",
+      "games/tetris/src/core/game.js",
+      "games/tetris/src/core/particle.js",
+      "games/tetris/test/tetromino.test.js",
+      "games/tetris/test/playfield.test.js",
+      "games/tetris/test/lineClear.test.js",
+      "games/tetris/test/scoring.test.js",
+      "games/tetris/test/bagRandomizer.test.js",
+      "games/tetris/test/state.test.js",
+      "games/tetris/test/game.test.js",
+      "games/tetris/test/input.test.js",
+      "games/tetris/test/particle.test.js"
+    ],
+    "modified_files": [],
+    "test_files": [
+      "games/tetris/test/tetromino.test.js",
+      "games/tetris/test/playfield.test.js",
+      "games/tetris/test/lineClear.test.js",
+      "games/tetris/test/scoring.test.js",
+      "games/tetris/test/bagRandomizer.test.js",
+      "games/tetris/test/state.test.js",
+      "games/tetris/test/game.test.js",
+      "games/tetris/test/input.test.js",
+      "games/tetris/test/particle.test.js"
+    ]
+  }
+}

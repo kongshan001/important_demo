@@ -1,0 +1,165 @@
+{
+  "task_id": "TASK-001",
+  "iteration": 2,
+  "subtasks": [
+    {
+      "id": "ST-201",
+      "title": "引入 Vitest 测试框架与项目配置",
+      "description": "在 snake/ 目录下创建 package.json，声明 vitest 作为 devDependency。配置 vitest.config.js 支持 ES Module 解析（moduleFileExtension: js, 使用原生 esm）。确保 npm install 可成功安装，npx vitest 可正常启动（哪怕还没有测试用例，应输出 'no test files found' 而非报错）。",
+      "priority": "high",
+      "estimated_files": [
+        "snake/package.json",
+        "snake/vitest.config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-202",
+      "title": "重构: 拆分游戏配置与颜色主题模块",
+      "description": "从 game.js 中提取所有常量（CELL_SIZE, COLS, ROWS, CANVAS_WIDTH, CANVAS_HEIGHT, BASE_INTERVAL, SPEED_DECREMENT, MIN_INTERVAL, FOOD_PER_LEVEL, INITIAL_SNAKE_LENGTH, POINTS_PER_FOOD, GameState, Direction, OPPOSITE）到 snake/js/config.js。同时将所有渲染颜色（背景 #111827、网格 #1a2436、蛇头 #22c55e、蛇身渐变、食物 #ef4444、眼睛 #ffffff 等）集中为 THEME 常量对象，也放在 config.js 中。所有常量通过 named export 导出。",
+      "priority": "high",
+      "estimated_files": [
+        "snake/js/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-203",
+      "title": "重构: 拆分蛇逻辑模块",
+      "description": "将蛇相关的纯逻辑从 game.js 抽取到 snake/js/snake.js，导出为独立函数或 class：\n- createSnake(cols, rows, initialLength): 初始化蛇数组\n- moveSnake(snake, direction, food, cols, rows): 返回 { snake, ateFood, collision } 纯函数式移动逻辑（不依赖 DOM，不依赖外部状态变量）\n- queueDirection(currentDir, nextDir, newDir): 方向排队与反方向过滤\n所有函数必须是无副作用纯函数或返回新数据，便于测试。不引用任何 DOM 元素。",
+      "priority": "high",
+      "estimated_files": [
+        "snake/js/snake.js"
+      ],
+      "dependencies": ["ST-202"]
+    },
+    {
+      "id": "ST-204",
+      "title": "重构: 拆分食物生成模块",
+      "description": "将 spawnFood 逻辑抽取到 snake/js/food.js：\n- spawnFood(snake, cols, rows): 给定蛇身和网格尺寸，返回一个随机空闲坐标 { x, y }。不依赖外部状态，纯函数。\n- 边界情况：当蛇填满全部格子时返回 null。",
+      "priority": "high",
+      "estimated_files": [
+        "snake/js/food.js"
+      ],
+      "dependencies": ["ST-202"]
+    },
+    {
+      "id": "ST-205",
+      "title": "重构: 拆分游戏状态机模块",
+      "description": "将游戏状态管理抽取到 snake/js/state.js：\n- 定义状态枚举和合法转换\n- createGameState(): 返回初始状态对象 { state, score, level, foodEaten, moveInterval, highScore }\n- transition(gameState, newState): 状态转换验证\n- handleSpaceAction(gameState): 根据当前状态决定下一个状态\n不依赖 DOM。",
+      "priority": "high",
+      "estimated_files": [
+        "snake/js/state.js"
+      ],
+      "dependencies": ["ST-202"]
+    },
+    {
+      "id": "ST-206",
+      "title": "重构: 拆分渲染器模块",
+      "description": "将 canvas 渲染相关函数抽取到 snake/js/renderer.js：\n- createRenderer(canvas): 工厂函数，返回 { drawBackground, drawSnake, drawFood, drawEyes, render } 对象\n- 所有颜色引用使用从 config.js 导入的 THEME 常量，不硬编码\n- drawSnake 接受参数 (snake, direction) 而非读取全局变量",
+      "priority": "high",
+      "estimated_files": [
+        "snake/js/renderer.js"
+      ],
+      "dependencies": ["ST-202"]
+    },
+    {
+      "id": "ST-207",
+      "title": "重构: 拆分输入处理模块",
+      "description": "将键盘和触摸输入处理抽取到 snake/js/input.js：\n- initKeyboardInput(handlers): 接受 { onDirection, onSpace } 回调\n- initTouchInput(handlers): 接受 { onDirection } 回调\n- 不直接调用游戏状态函数，通过回调解耦",
+      "priority": "high",
+      "estimated_files": [
+        "snake/js/input.js"
+      ],
+      "dependencies": ["ST-202"]
+    },
+    {
+      "id": "ST-208",
+      "title": "重构: 组装主入口并添加 overlay 点击支持",
+      "description": "创建 snake/js/main.js 作为唯一入口模块：\n- import 所有子模块并组装完整游戏\n- 保留原有 DOM 操作（获取元素、更新 UI）\n- 实现 overlay 的 click/touchstart 事件绑定，调用与空格键相同的 handleSpaceAction 逻辑\n- 实现 requestAnimationFrame 游戏主循环\n- 使用 import 动态加载（确保 `<script type='module'>` 能正确加载）\n- 删除旧的 game.js（功能已完全迁移）\n- 更新 index.html 中 script 标签为 `<script type='module' src='js/main.js'>`",
+      "priority": "high",
+      "estimated_files": [
+        "snake/js/main.js",
+        "snake/index.html"
+      ],
+      "dependencies": ["ST-203", "ST-204", "ST-205", "ST-206", "ST-207"]
+    },
+    {
+      "id": "ST-209",
+      "title": "添加响应式画布缩放",
+      "description": "在 renderer.js 或 main.js 中实现画布响应式缩放：\n- 画布的逻辑像素尺寸保持 COLS*CELL_SIZE x ROWS*CELL_SIZE 不变\n- 通过 CSS max-width: 100% + height: auto 或 JS 动态计算容器宽度，使用 CSS transform scale 缩放画布容器\n- 在 window resize 事件中重新计算缩放比例\n- 确保触摸坐标映射正确（如果使用事件坐标）\n- 确保 375px 宽度视口下画布完整显示",
+      "priority": "medium",
+      "estimated_files": [
+        "snake/js/main.js",
+        "snake/style.css"
+      ],
+      "dependencies": ["ST-208"]
+    },
+    {
+      "id": "ST-210",
+      "title": "编写蛇逻辑单元测试",
+      "description": "在 snake/tests/snake.test.js 中编写测试用例：\n- 蛇初始位置和长度正确\n- 向各方向移动时头坐标正确变化\n- 吃食物后蛇身增长（不 pop 尾部）\n- 不吃食物时尾部被移除（长度不变）\n- 撞墙碰撞检测\n- 撞自身碰撞检测\n- 方向排队: 有效方向切换\n- 方向排队: 180 度反向被拒绝\n- 吃食物达到 FOOD_PER_LEVEL 后等级提升\n- 移动速度随等级提升而加快\n所有测试通过 npx vitest 运行。",
+      "priority": "high",
+      "estimated_files": [
+        "snake/tests/snake.test.js"
+      ],
+      "dependencies": ["ST-203", "ST-201"]
+    },
+    {
+      "id": "ST-211",
+      "title": "编写食物生成单元测试",
+      "description": "在 snake/tests/food.test.js 中编写测试用例：\n- 生成的食物坐标在有效范围内 (0 <= x < COLS, 0 <= y < ROWS)\n- 食物不出现在蛇身占据的格子上\n- 当蛇填满全部格子时返回 null\n- 食物生成不修改输入的蛇数组（不可变性）\n所有测试通过 npx vitest 运行。",
+      "priority": "high",
+      "estimated_files": [
+        "snake/tests/food.test.js"
+      ],
+      "dependencies": ["ST-204", "ST-201"]
+    },
+    {
+      "id": "ST-212",
+      "title": "编写状态机单元测试",
+      "description": "在 snake/tests/state.test.js 中编写测试用例：\n- 初始状态为 WAITING\n- WAITING -> PLAYING (空格键)\n- PLAYING -> PAUSED (空格键)\n- PAUSED -> PLAYING (空格键)\n- GAME_OVER -> PLAYING (空格键，应触发重置)\n- 非法状态转换被拒绝\n所有测试通过 npx vitest 运行。",
+      "priority": "high",
+      "estimated_files": [
+        "snake/tests/state.test.js"
+      ],
+      "dependencies": ["ST-205", "ST-201"]
+    },
+    {
+      "id": "ST-213",
+      "title": "回归验证与清理",
+      "description": "完成所有重构后进行回归验证：\n1. 删除旧的 snake/game.js（已被 js/ 目录下模块替代）\n2. 确认 index.html 使用 `<script type='module'>` 加载 js/main.js\n3. 在浏览器中验证所有 Iteration 1 功能（方向键、WASD、空格暂停、计分、等级、高分保存、虚拟方向键）\n4. 确认移动端可通过点击 overlay 开始/暂停/重启\n5. 确认小屏幕下画布自动缩放\n6. 运行 npx vitest 确认全部测试通过\n7. 清理未使用的文件",
+      "priority": "medium",
+      "estimated_files": [],
+      "dependencies": ["ST-209", "ST-210", "ST-211", "ST-212"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "snake/package.json",
+      "snake/vitest.config.js",
+      "snake/js/config.js",
+      "snake/js/snake.js",
+      "snake/js/food.js",
+      "snake/js/state.js",
+      "snake/js/renderer.js",
+      "snake/js/input.js",
+      "snake/js/main.js",
+      "snake/tests/snake.test.js",
+      "snake/tests/food.test.js",
+      "snake/tests/state.test.js"
+    ],
+    "modified_files": [
+      "snake/index.html",
+      "snake/style.css"
+    ],
+    "deleted_files": [
+      "snake/game.js"
+    ],
+    "test_files": [
+      "snake/tests/snake.test.js",
+      "snake/tests/food.test.js",
+      "snake/tests/state.test.js"
+    ]
+  }
+}

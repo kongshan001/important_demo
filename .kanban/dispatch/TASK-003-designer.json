@@ -1,0 +1,27 @@
+{
+  "role": "designer",
+  "task_id": "TASK-003",
+  "task_title": "编写2048数字合并游戏",
+  "task_description": "实现经典的2048数字合并游戏，支持键盘方向键和触摸滑动操作，带有动画效果和本地最高分记录",
+  "iteration": 2,
+  "worktree_path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-003-编写2048数字合并游戏",
+  "report_dir": ".kanban/reports/TASK-003/iteration-2",
+  "report_file": ".kanban/reports/TASK-003/iteration-2/designer_report.json",
+  "required_fields": [
+    "score",
+    "improvements",
+    "risks",
+    "visual_score",
+    "interaction_score",
+    "consistency_score"
+  ],
+  "schema": {
+    "score": "number (0-10)",
+    "improvements": "array of strings (改善建议)",
+    "risks": "array of strings (风险点)",
+    "visual_score": "number (0-10) 美观度评分",
+    "interaction_score": "number (0-10) 交互流畅度评分",
+    "consistency_score": "number (0-10) 一致性评分",
+    "note": "对于非UI任务，visual_score/interaction_score/consistency_score 默认给 10，总 score 给 10，表示通过"
+  }
+}

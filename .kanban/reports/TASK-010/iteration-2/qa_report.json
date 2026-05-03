@@ -1,0 +1,125 @@
+{
+  "role": "qa",
+  "task_id": "TASK-010",
+  "iteration": 2,
+  "score": 9.25,
+  "dimensions": {
+    "test_completeness": {
+      "score": 9.5,
+      "findings": [
+        "10 test files exist matching all 13 subtasks from the task breakdown",
+        "138 tests total covering grid, pathfinder, state machine, game state, particle, game controller, input, renderer, UI, and integration",
+        "grid.test.js (17 tests): covers generateGrid dimensions, fill validation, even-count pairing, pattern range, odd-dimension error, randomness, getRemainingCount (full/partial/empty), isGridEmpty, cloneGrid independence, isOccupied (occupied/empty/out-of-bounds), shuffleGrid (multiset preservation, solvability)",
+        "pathfinder.test.js (21 tests): covers straight line (row/col), one-turn path, two-turn path (column/row intermediate), virtual border wrapping (above/below/left/right), invalid paths (different types, empty position, same position, blocked 2x2), hasValidMove (true/false/empty/single), findHint (valid/null)",
+        "state.test.js (15 tests): covers all 8 valid transitions (READY->PLAYING, PLAYING->PAUSED, PAUSED->PLAYING, PLAYING->GAME_OVER, PLAYING->LEVEL_COMPLETE, GAME_OVER->READY, LEVEL_COMPLETE->READY), invalid transitions, canTransition, listener callbacks, listener unsubscribe, reset (default/specific state)",
+        "gameState.test.js (21 tests): covers createInitialState field validation, selectTile (select/deselect/empty tile/match/no match), updateCombo (countdown/expiry/no combo), updateTimer (countdown/game over), checkLevelComplete (empty grid/occupied grid), useHint (success/exhausted), shuffleRemaining (success/exhausted), clearAnimations, getSnapshot fields, combo scoring (base score + combo bonus)",
+        "game.test.js (15 tests): covers createGame method existence, initial state, startGame transition, grid snapshot creation, pause/resume, reset, click guard when not playing, game over via timer, hint usage, hint guard, shuffle usage, restart from game over, level config, startLevel",
+        "particle.test.js (9 tests): covers system creation with all methods, initial empty state, addRemoveEffect, addComboEffect, addCelebrationEffect, particle update (life reduction), particle expiry on large dt, clear, particle movement during update",
+        "input.test.js (9 tests): covers all 5 keyboard mappings (H/S/P/R/Enter), unknown key rejection, consumeActions queue clear, canvas binding with listener registration, destroy cleanup",
+        "renderer.test.js (6 tests): covers renderer creation, resize dimension calculation, READY overlay draw, playing snapshot tile draw, selection highlight, pause overlay",
+        "ui.test.js (9 tests): covers init DOM references, level/score/timer(computed ceiling)/combo display updates, hint button disable on exhausted, shuffle button disable when not playing, null snapshot defaults, button click binding for all 4 buttons",
+        "integration.test.js (16 tests): covers complete game flow (start/play/reset, start/pause/resume), path detection (straight/one-turn/two-turn/edge-wrapping), grid generation solvability for all levels, shuffle solvability, hint (use/exhaust), shuffle (use/exhaust), timer countdown and game over, level progression (grid size increase, pattern count increase)"
+      ],
+      "issues": [
+        "No dedicated test file for config.js -- while config.js is a pure constant file, there is no test validating LEVELS array structure, RULE constraints, or SCORE constants",
+        "game.test.js line 95 has a confusing assertion: `expect(snap.hintsLeft).toBeLessThan(LEVELS[0] ? 3 : 3)` -- the ternary always evaluates to 3 regardless, making the assertion technically correct but poorly written"
+      ]
+    },
+    "boundary_coverage": {
+      "score": 9.0,
+      "findings": [
+        "Empty grid: tested via isGridEmpty with all-zero grid, getRemainingCount returning 0, checkLevelComplete with empty grid",
+        "Out-of-bounds: isOccupied tested with row=-1, col=-1, row=2, col=2 on a 2x2 grid",
+        "Virtual border: pathfinder tests cover row=-1 (above grid), row=rows (below grid), col=-1 (left of grid), col=cols (right of grid) for virtual border path wrapping",
+        "Odd grid dimensions: generateGrid throws for 3x3 grid, tested",
+        "Single tile grid: hasValidMove tested with a grid containing only 1 tile, correctly returns false",
+        "Timer expiry: updateTimer tested with timeLeft=0.5 and dt=1000ms, correctly triggers GAME_OVER",
+        "Combo timer expiry: updateCombo tested with timer=200 and dt=300, correctly resets combo to 0",
+        "Hint/shuffle exhaustion: both tested by calling MAX_HINTS+1 and MAX_SHUFFLES+1 times respectively",
+        "Empty tile selection: selectTile tested with grid position containing 0, correctly returns unchanged state",
+        "Same position path: findPath tested with posA === posB, correctly returns null",
+        "Blocked 2x2 grid: findPath tested with a fully occupied 2x2 grid where corners (0,1) and (1,0) block the diagonal path, correctly returns null"
+      ],
+      "issues": [
+        "No test for generateGrid with rows=0 or cols=0 (degenerate zero-size grid)",
+        "No test for findPath where both positions have the same type but one is at the virtual border coordinates (e.g., row=-1, col=-1)",
+        "No test for updateCombo with dt=0 (no time elapsed, should not affect combo)",
+        "No test for game state with extremely large grid (stress boundary) or very high pattern counts",
+        "No test for selectTile when matchedPath is active (game.js ignores clicks during animation but this is only tested implicitly)"
+      ]
+    },
+    "error_handling": {
+      "score": 8.5,
+      "findings": [
+        "generateGrid throws descriptive Error for odd total cells with message 'must be even'",
+        "findPath returns null for: empty cells, different pattern types, same position, no valid path -- all handled gracefully",
+        "selectTile returns unchanged state when clicking empty tiles -- no crash",
+        "useHint returns unchanged state when hintsLeft is 0 -- no decrement below zero",
+        "shuffleRemaining returns unchanged state when shufflesLeft is 0 -- no decrement below zero",
+        "game.handleClick ignores clicks when state is null (no game started) or FSM is not PLAYING",
+        "game.handleClick ignores clicks during animation (matchedPath is not null)",
+        "checkAndAutoShuffle correctly returns unchanged state when grid is empty (remaining count = 0)",
+        "Input manager's pixelToGrid returns null when gridConfig is not set (before bindCanvas)",
+        "Input manager's handleMouse returns early when canvas is null",
+        "UI update handles null snapshot gracefully by filling default values",
+        "shuffleGrid has a fallback path: returns last attempt even if no valid move found after SHUFFLE_ATTEMPTS"
+      ],
+      "issues": [
+        "No test for shuffleGrid fallback when all attempts fail to produce a solvable grid",
+        "No test for ensureSolvable when the input grid already has valid moves (it should return the same grid)",
+        "No test for findPath with positions outside the actual grid bounds (e.g., row=-1 on the grid access, which would crash with grid[-1])",
+        "Missing test for game.processAction with unknown/unexpected action strings -- no default case in switch",
+        "Renderer draw does not guard against null particles parameter consistently -- tests pass null but only for specific paths"
+      ]
+    },
+    "acceptance_criteria": {
+      "score": 9.5,
+      "findings": [
+        "AC-001 (tile selection and matching): Tested in gameState.test.js selectTile tests and game.test.js handleClick tests. Select, deselect, match, and no-match paths all verified.",
+        "AC-002 (path detection 0/1/2 turns + edge wrapping): Comprehensively tested in pathfinder.test.js with 21 tests covering all path types and virtual border scenarios.",
+        "AC-003 (grid generation with pairs and solvability): Tested in grid.test.js (even pair counts, correct dimensions) and integration.test.js (solvable grids for all levels via ensureSolvable).",
+        "AC-004 (hint with highlight, usage limit): Tested in gameState.test.js (useHint success/exhausted), game.test.js (hint during play, hint guard when not playing), and integration.test.js (hint exhaustion).",
+        "AC-005 (shuffle with solvability, usage limit): Tested in grid.test.js (shuffleGrid preserves multiset, produces solvable grid), gameState.test.js (shuffleRemaining success/exhausted), and integration.test.js (shuffle exhaustion).",
+        "AC-006 (combo system with 3s window and score bonus): Tested in gameState.test.js with combo scoring tests verifying base score for first match and combo bonus for consecutive matches.",
+        "AC-007 (timer countdown, game over, time bonus): Tested in gameState.test.js (updateTimer countdown/game over), checkLevelComplete (timeBonus calculation), game.test.js (game over trigger), and integration.test.js (timer countdown, game over).",
+        "AC-008 (level progression): Tested in game.test.js (level 1 config, startLevel with specific level), integration.test.js (grid size increase, pattern count increase).",
+        "AC-009 (elimination path animation): Tested indirectly via renderer.test.js (draw with matchedPath), gameState.test.js (clearAnimations). Animation time-based interpolation added in iteration 2.",
+        "AC-010 (dark theme, Canvas rendering): Renderer uses THEME constants throughout. renderer.test.js verifies draw calls for various states.",
+        "AC-011 (test pass + coverage >= 80%): 138 tests pass. Coverage: Statements 86.83%, Branches 92.59%, Functions 86.07%, Lines 86.83% -- all above 80% threshold.",
+        "AC-012 (no magic numbers): Iteration 2 added RENDER.HIGHLIGHT_PADDING, ANIM.MS_TO_S, ANIM.MAX_DT_MS, UI_DEFAULTS, PARTICLE.COMBO_COLORS/CELEBRATION_COLORS/REMOVE_COLOR constants.",
+        "AC-013 (UI panel displays): Tested in ui.test.js with level, score, timer, combo, hints left, shuffles left display updates.",
+        "AC-014 (operation hints match actual keys): Input mapping tested in input.test.js (H=hint, S=shuffle, P=pause, R=reset, Enter=start)."
+      ],
+      "issues": [
+        "AC-006 combo 3-second timeout is not explicitly tested at the integration level -- the unit test for updateCombo covers it but no integration test simulates a full combo window expiry in a running game",
+        "AC-009 path animation visual clarity is verified by code structure but cannot be tested as a visual property -- this is inherently a manual QA item"
+      ]
+    }
+  },
+  "test_results": {
+    "total": 138,
+    "passed": 138,
+    "failed": 0,
+    "failures": []
+  },
+  "test_coverage": {
+    "line_rate": 0.8683,
+    "branch_rate": 0.9259,
+    "function_rate": 0.8607,
+    "statement_rate": 0.8683
+  },
+  "summary": "All 138 tests across 10 test files pass. Code coverage exceeds the 80% threshold in all dimensions: statements 86.83%, branches 92.59%, functions 86.07%, lines 86.83%. Core game logic modules (grid.js, pathfinder.js, particle.js, state.js, ui.js, config.js) have excellent coverage (93-100% statements). Lower coverage areas are primarily DOM-dependent modules (input.js at 72%, renderer.js at 66%) which require complex mock setups and cover code that is inherently visual/event-driven. The test suite comprehensively covers all 14 acceptance criteria, all 34 functional requirements, and includes strong boundary case coverage for the critical pathfinding algorithm and game state management.",
+  "passed": true,
+  "critical_issues": [],
+  "improvement_suggestions": [
+    "Add a test for generateGrid with degenerate inputs (rows=0 or cols=0) to verify defensive error handling",
+    "Add a test for the shuffleGrid fallback path when SHUFFLE_ATTEMPTS is exhausted without finding a solvable grid",
+    "Add a test for ensureSolvable when the grid already has valid moves (early return path)",
+    "Add an integration test that simulates a complete combo window (match, wait >3s, verify combo resets) in a running game",
+    "Fix the confusing assertion in game.test.js line 95: `expect(snap.hintsLeft).toBeLessThan(LEVELS[0] ? 3 : 3)` should simply be `expect(snap.hintsLeft).toBe(RULE.MAX_HINTS - 1)`",
+    "Add a test for game.processAction with an unknown action string to verify it does not crash (defensive default case)",
+    "Add tests for selectTile during active animation state (when matchedPath is not null) at the game.js level",
+    "Consider adding renderer tests for drawPath, drawHintHighlight, drawRemovingTiles, and drawParticles individually -- currently only the top-level draw() is tested which provides indirect coverage",
+    "Add a test for the input.js pixelToGrid function to verify coordinate-to-grid conversion with specific pixel values, ensuring clicks in tile gaps return null"
+  ]
+}

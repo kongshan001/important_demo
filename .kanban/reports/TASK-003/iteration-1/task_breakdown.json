@@ -1,0 +1,139 @@
+{
+  "task_id": "TASK-003",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "项目脚手架与配置模块",
+      "description": "创建 game2048/ 目录结构，编写 package.json (type: module, vitest devDep)、vitest.config.js、index.html 入口页面 (CSS Grid 面板骨架、header 显示分数/best score、overlay 区域、footer 虚拟按钮、controls hint)。编写 js/config.js 常量模块: GRID_SIZE=4, ANIMATION_DURATION=150ms, SPAWN_RATIO (90% 2 / 10% 4), WIN_VALUE=2048, GameState 枚举, TILE_COLORS 配色表。建立空文件: js/main.js, js/grid.js, js/tile.js, js/state.js, js/renderer.js, js/input.js。",
+      "priority": "high",
+      "estimated_files": [
+        "game2048/package.json",
+        "game2048/vitest.config.js",
+        "game2048/index.html",
+        "game2048/js/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "核心方块与网格逻辑",
+      "description": "实现 js/tile.js: createTile(id, value, row, col) 工厂函数，返回不可变方块对象 { id, value, row, col }。实现 js/grid.js 纯函数模块: (1) createEmptyGrid() 返回 4x4 null 二维数组；(2) getAvailableCells(grid) 返回所有空位坐标数组；(3) spawnTile(grid, value, row, col) 在指定位置放置方块；(4) moveGrid(grid, direction) 核心移动合并算法 -- 沿方向滑动所有方块，相同数值碰撞合并，返回 { grid, score, moved, mergedPositions }。moveGrid 必须处理: 同一方块单次只合并一次、正确计算分数、标记是否发生移动。所有函数为纯函数，无 DOM 依赖。",
+      "priority": "high",
+      "estimated_files": [
+        "game2048/js/tile.js",
+        "game2048/js/grid.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "游戏状态管理",
+      "description": "实现 js/state.js: (1) createGameState() 工厂函数返回 { state, score, bestScore, grid, previousState } 对象；(2) startGame() 初始化网格并随机放置两个初始方块 (各 90% 概率为 2)；(3) performMove(state, direction) 执行移动、更新分数、生成新方块、检测胜负；(4) canUndo(state) / undo(state) 撤销到上一步状态 (仅保留一步历史)；(5) isGameOver(grid) 检测是否无可用移动；(6) hasWon(grid) 检测是否存在 2048 方块；(7) saveBestScore / loadBestScore 操作 localStorage (key: game2048_best_score)。状态机枚举使用 config.js 中的 GameState: IDLE, PLAYING, PAUSED, WON, GAME_OVER。",
+      "priority": "high",
+      "estimated_files": [
+        "game2048/js/state.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-004",
+      "title": "DOM 渲染器",
+      "description": "实现 js/renderer.js (DOM-based，参照贪食蛇 createRenderer 工厂模式): (1) createRenderer(containerEl) 返回渲染器对象；(2) render(state) 根据游戏状态渲染整个面板: 清空旧方块 DOM，遍历 grid 为每个非 null 方块创建 div.tile 元素，设置 data-value 属性、CSS class、位置 (grid-row/grid-column 或 transform)、数字文本；(3) 方块颜色和字号通过 config.TILE_COLORS 映射；(4) renderOverlay(state) 显示/隐藏遮罩层，根据 state 显示对应文案 (IDLE/PAUSED/WON/GAME_OVER)；(5) updateScoreDisplay(score, bestScore) 更新 header 分数区域；(6) showScoreIncrement(value) 显示增量提示动画 (+N 浮动上升消失)。注意: 此模块依赖 DOM，单元测试通过 mock container 执行。",
+      "priority": "high",
+      "estimated_files": [
+        "game2048/js/renderer.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-005",
+      "title": "输入处理模块",
+      "description": "实现 js/input.js (参照贪食蛇 input.js 回调模式): (1) initKeyboardInput(handlers) 监听 keydown 事件: ArrowUp/W -> UP, ArrowDown/S -> DOWN, ArrowLeft/A -> LEFT, ArrowRight/D -> RIGHT, Space -> onSpace, Escape -> onEscape, Ctrl+Z/Cmd+Z -> onUndo；调用 e.preventDefault() 防止页面滚动。(2) initTouchSwipe(handlers) 监听 touchstart/touchend 计算滑动向量，超过 30px 阈值时判定方向并回调 onDirection。(3) initVirtualButtons(handlers) 为四个方向按钮绑定 touchstart/click 事件。(4) initOverlayInput(handlers) 为 overlay 绑定点击事件触发 onSpace。所有输入通过回调函数传递，模块本身不持有游戏状态。",
+      "priority": "high",
+      "estimated_files": [
+        "game2048/js/input.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-006",
+      "title": "主入口与游戏循环",
+      "description": "实现 js/main.js (参照贪食蛇 main.js): (1) 导入所有子模块并组装；(2) DOM 引用获取 (game-container, grid-container, overlay, score/best-score 元素)；(3) 初始化渲染器、状态、输入；(4) loadHighScore 从 localStorage 加载最高分；(5) 游戏循环不使用 requestAnimationFrame (2048 是回合制，不是持续动画)，改为事件驱动: 每次 onDirection 回调触发 performMove，然后 renderer.render 更新 DOM；(6) CSS transition 动画结束后解锁输入 (transitionend 事件或 setTimeout)。(7) 响应式缩放: resizeHandler 根据窗口宽度计算面板缩放比例。",
+      "priority": "high",
+      "estimated_files": [
+        "game2048/js/main.js"
+      ],
+      "dependencies": ["ST-003", "ST-004", "ST-005"]
+    },
+    {
+      "id": "ST-007",
+      "title": "样式表",
+      "description": "编写 game2048/style.css: (1) CSS 变量继承贪食蛇的深色主题 (--bg-primary: #0a0e17, --bg-card: #1a2234, --border-color: #2a3a52 等)；(2) Reset 和 base 样式 (与贪食蛇一致)；(3) #game-container flex 居中布局；(4) #game-header 分数栏样式 (SCORE / BEST 两栏)；(5) #grid-container: CSS Grid 4x4 布局，固定尺寸 (约 340-400px)，gap: 8-10px，背景色 #1a2234，圆角，内边距；(6) .cell: 空格背景样式 (圆角、凹陷感)；(7) .tile: 方块样式 -- 绝对定位或 grid-area 定位，CSS transition: transform 150ms ease, opacity 150ms ease；(8) .tile-[value]: 每种数值的背景色、字号 (从 config.TILE_COLORS 映射)；(9) .tile-new: 新方块弹入动画 (@keyframes tileAppear: scale(0) -> scale(1.1) -> scale(1))；(10) .tile-merged: 合并 pop 动画 (@keyframes tilePop: scale(1) -> scale(1.15) -> scale(1))；(11) .overlay / .overlay.hidden: 遮罩样式 (与贪食蛇一致)；(12) .score-increment: 分数增量浮动动画；(13) #game-footer 虚拟按钮和提示文字样式 (与贪食蛇一致)；(14) @media 响应式断点 (<=480px 面板缩放，触屏显示虚拟按钮)。",
+      "priority": "high",
+      "estimated_files": [
+        "game2048/style.css"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-008",
+      "title": "单元测试: 核心逻辑",
+      "description": "编写 tests/grid.test.js: 测试 createEmptyGrid 返回 4x4 null 数组；测试 getAvailableCells 正确列出空位；测试 spawnTile 放置方块和覆盖检测；测试 moveGrid 四个方向的移动: (1) 单方块移动到底部/边缘 (2) 多方块同时滑动 (3) 相同数值合并 (4) 不同数值不合并 (5) 三连相同值 [2,2,2] 向左合并为 [4,2,0,0] (6) 连续合并阻止 [2,2,2,2] -> [4,4,0,0] (7) 方向相反的情况 (8) 空网格移动返回 moved=false (9) 满网格无合并返回 moved=false (10) score 计算正确。编写 tests/tile.test.js: 测试 createTile 返回正确属性、id 唯一性。编写 tests/state.test.js: 测试 createGameState 初始值、startGame 生成两个方块、performMove 完整流程、undo 恢复状态、isGameOver 判定 (满格无法合并)、hasWon 检测、saveBestScore/loadBestScore 正确读写 localStorage (mock)。测试风格和结构参照贪食蛇 tests/ 目录。",
+      "priority": "high",
+      "estimated_files": [
+        "game2048/tests/tile.test.js",
+        "game2048/tests/grid.test.js",
+        "game2048/tests/state.test.js"
+      ],
+      "dependencies": ["ST-002", "ST-003"]
+    },
+    {
+      "id": "ST-009",
+      "title": "单元测试: 输入与集成测试",
+      "description": "编写 tests/input.test.js: 测试 initKeyboardInput 绑定 keydown 事件并正确映射方向键/WASD 到回调函数 (mock document.addEventListener)；测试 initTouchSwipe 根据滑动向量判定方向；测试 initVirtualButtons 绑定按钮事件。编写 tests/integration.test.js: 模拟完整游戏流程: (1) 初始化 -> 方向移动 -> 合并 -> 新方块生成 -> 分数累加 (2) 模拟到达 2048 胜利条件 (3) 模拟填满面板触发游戏结束 (4) 模拟撤销操作恢复上一步 (5) 模拟多次移动后分数和网格状态一致性。所有测试使用 Vitest，不依赖真实 DOM (逻辑层) 或 mock DOM (渲染层)。",
+      "priority": "medium",
+      "estimated_files": [
+        "game2048/tests/input.test.js",
+        "game2048/tests/integration.test.js"
+      ],
+      "dependencies": ["ST-003", "ST-005", "ST-008"]
+    },
+    {
+      "id": "ST-010",
+      "title": "运行测试并验证",
+      "description": "在 game2048/ 目录下执行 npm install && npm test，确保所有测试通过。修复可能存在的问题，确认 Vitest 输出中所有 test suite 和 test case 均为 passed。如有失败用例则分析原因并修正源代码或测试代码。",
+      "priority": "high",
+      "estimated_files": [],
+      "dependencies": ["ST-008", "ST-009"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "game2048/package.json",
+      "game2048/vitest.config.js",
+      "game2048/index.html",
+      "game2048/style.css",
+      "game2048/js/config.js",
+      "game2048/js/tile.js",
+      "game2048/js/grid.js",
+      "game2048/js/state.js",
+      "game2048/js/renderer.js",
+      "game2048/js/input.js",
+      "game2048/js/main.js",
+      "game2048/tests/tile.test.js",
+      "game2048/tests/grid.test.js",
+      "game2048/tests/state.test.js",
+      "game2048/tests/input.test.js",
+      "game2048/tests/integration.test.js"
+    ],
+    "modified_files": [],
+    "test_files": [
+      "game2048/tests/tile.test.js",
+      "game2048/tests/grid.test.js",
+      "game2048/tests/state.test.js",
+      "game2048/tests/input.test.js",
+      "game2048/tests/integration.test.js"
+    ]
+  }
+}

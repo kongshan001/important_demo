@@ -1,0 +1,154 @@
+{
+  "task_id": "TASK-005",
+  "iteration": 1,
+  "last_updated": "2026-05-02T17:35:00Z",
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "项目骨架与配置模块",
+      "description": "创建 games/flappy-bird/ 目录结构，编写 index.html 入口文件、CSS 深色主题样式(居中布局、深色背景)、package.json (含 Vitest 依赖和 scripts)，以及 src/config.js 常量配置(画布尺寸、重力加速度、跳跃力、管道宽度、间隙大小、滚动速度、颜色配置、难度曲线参数)。",
+      "priority": "high",
+      "estimated_files": [
+        "games/flappy-bird/index.html",
+        "games/flappy-bird/css/style.css",
+        "games/flappy-bird/package.json",
+        "games/flappy-bird/src/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "物理引擎: 重力与碰撞纯函数",
+      "description": "实现 physics/gravity.js 重力物理纯函数: applyGravity(bird, dt, config) 返回更新后的速度和位置、clampVelocity(velocity, maxSpeed) 限制最大下落速度、applyJump(bird, jumpForce) 跳跃冲量。实现 physics/collision.js 碰撞检测纯函数: rectIntersect(a, b) 通用矩形碰撞、birdPipeCollision(bird, pipe) 鸟与管道碰撞、birdBoundaryCollision(bird, canvasHeight, groundHeight) 鸟与边界/地面碰撞。所有函数为纯函数，无副作用。",
+      "priority": "high",
+      "estimated_files": [
+        "games/flappy-bird/src/physics/gravity.js",
+        "games/flappy-bird/src/physics/collision.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "游戏核心类: Bird、Pipe、Ground",
+      "description": "实现 Bird 类(位置、速度、尺寸、旋转角度、update 方法调用重力函数、jump 方法、getBoundingBox)。实现 Pipe 类(上方管道矩形、下方管道矩形、间隙位置、x 位置、update 方法)和 PipeManager 类(管理管道数组、定时生成新管道、滚动所有管道、回收超出画布的管道、检测小鸟通过管道计分)。实现 Ground 类(地面 y 位置、滚动偏移量、update、getBoundingBox)。",
+      "priority": "high",
+      "estimated_files": [
+        "games/flappy-bird/src/core/bird.js",
+        "games/flappy-bird/src/core/pipe.js",
+        "games/flappy-bird/src/core/ground.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-004",
+      "title": "粒子系统",
+      "description": "实现 Particle 类(位置、速度、颜色、透明度、生命周期、update 方法)和 ParticleSystem 类(粒子池管理: spawn 方法生成批量粒子、update 更新所有粒子并移除死亡粒子、render 渲染所有存活粒子、clear 清空)。提供两种预设: deathExplosion(x, y) 死亡爆炸效果(大量粒子、随机方向)、scoreCelebration(x, y) 通过管道庆祝效果(少量粒子、向上飞散)。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/flappy-bird/src/core/particle.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-005",
+      "title": "游戏状态机与输入管理",
+      "description": "实现 state.js 游戏状态机(Waiting/Playing/GameOver 状态转换、转换条件验证、onEnter/onExit 回调)。实现 input.js 输入管理器(统一抽象 click/touchstart 和 keydown(空格键)事件、提供 isJumpRequested() 方法、消费跳跃请求的 consumeJump()、支持同时绑定多个事件源)。",
+      "priority": "high",
+      "estimated_files": [
+        "games/flappy-bird/src/state.js",
+        "games/flappy-bird/src/input.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-006",
+      "title": "背景渲染与视差滚动",
+      "description": "实现 background.js 背景渲染模块: drawSky(ctx, width, height) 绘制深蓝渐变夜空、drawStars(ctx, width, height, offset) 绘制星星(闪烁动画)、drawMoon(ctx, width, height) 绘制月亮、drawCityscape(ctx, width, height, offset) 绘制城市轮廓(视差慢速层)、drawClouds(ctx, width, height, offset) 绘制云朵(视差中速层)。各层接收不同的滚动偏移量实现视差效果。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/flappy-bird/src/background.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-007",
+      "title": "渲染器与游戏主循环",
+      "description": "实现 renderer.js 分层渲染器: 渲染顺序为 背景 -> 管道 -> 地面 -> 小鸟 -> 粒子 -> UI(分数/提示文字)。提供各元素的绘制函数: drawBird(含旋转角度)、drawPipe(渐变色管道+管口装饰)、drawGround(地面纹理滚动)、drawScore、drawStartHint、drawGameOver。实现 Game 类(游戏主循环 requestAnimationFrame、deltaTime 计算、帧更新调度: 输入处理 -> 物理更新 -> 碰撞检测 -> 管道管理 -> 粒子更新 -> 分数更新 -> 难度更新 -> 渲染、状态切换、重新开始逻辑)。",
+      "priority": "high",
+      "estimated_files": [
+        "games/flappy-bird/src/renderer.js",
+        "games/flappy-bird/src/core/game.js"
+      ],
+      "dependencies": ["ST-003", "ST-004", "ST-005", "ST-006"]
+    },
+    {
+      "id": "ST-008",
+      "title": "入口文件与难度系统",
+      "description": "实现 main.js(DOMContentLoaded 中初始化 Canvas、创建 Game 实例、绑定输入事件、启动游戏循环)。在 config.js 中定义难度曲线函数: getScrollSpeed(score) 管道速度随分数递增、getGapSize(score) 间隙大小随分数递减(有下限)。确保 difficulty 参数被 Game 类正确引用。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/flappy-bird/src/main.js"
+      ],
+      "dependencies": ["ST-007"]
+    },
+    {
+      "id": "ST-009",
+      "title": "单元测试: 物理引擎",
+      "description": "使用 Vitest 编写物理引擎的单元测试: gravity.test.js(重力加速度计算: 静止鸟自由落体速度递增、位置随时间下移、最大下落速度限制、跳跃冲量应用后速度反向)、collision.test.js(矩形碰撞检测: 重叠矩形返回 true、不重叠矩形返回 false、鸟与上方管道碰撞、鸟与下方管道碰撞、鸟与地面碰撞、鸟与天花板碰撞、鸟在管道间隙内不碰撞)。确保测试覆盖率 >= 80%。",
+      "priority": "high",
+      "estimated_files": [
+        "games/flappy-bird/test/gravity.test.js",
+        "games/flappy-bird/test/collision.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-010",
+      "title": "单元测试: 核心类与分数",
+      "description": "使用 Vitest 编写核心类的单元测试: bird.test.js(小鸟初始状态、update 调用重力函数、jump 方法改变速度、旋转角度随速度变化、getBoundingBox 正确返回包围盒)、pipe.test.js(PipeManager 生成管道、管道滚动、回收超出画布的管道、通过管道计分判定、间隙位置在合法范围内)、particle.test.js(粒子生成、生命周期衰减、死亡判定、ParticleSystem 批量管理和清理)、score.test.js(初始分数为 0、通过管道加分、最高分 localStorage 持久化)。",
+      "priority": "high",
+      "estimated_files": [
+        "games/flappy-bird/test/bird.test.js",
+        "games/flappy-bird/test/pipe.test.js",
+        "games/flappy-bird/test/particle.test.js",
+        "games/flappy-bird/test/score.test.js"
+      ],
+      "dependencies": ["ST-003", "ST-004"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "games/flappy-bird/index.html",
+      "games/flappy-bird/css/style.css",
+      "games/flappy-bird/package.json",
+      "games/flappy-bird/src/config.js",
+      "games/flappy-bird/src/main.js",
+      "games/flappy-bird/src/input.js",
+      "games/flappy-bird/src/state.js",
+      "games/flappy-bird/src/renderer.js",
+      "games/flappy-bird/src/background.js",
+      "games/flappy-bird/src/core/game.js",
+      "games/flappy-bird/src/core/bird.js",
+      "games/flappy-bird/src/core/pipe.js",
+      "games/flappy-bird/src/core/ground.js",
+      "games/flappy-bird/src/core/particle.js",
+      "games/flappy-bird/src/physics/gravity.js",
+      "games/flappy-bird/src/physics/collision.js",
+      "games/flappy-bird/test/gravity.test.js",
+      "games/flappy-bird/test/collision.test.js",
+      "games/flappy-bird/test/bird.test.js",
+      "games/flappy-bird/test/pipe.test.js",
+      "games/flappy-bird/test/particle.test.js",
+      "games/flappy-bird/test/score.test.js"
+    ],
+    "modified_files": [],
+    "test_files": [
+      "games/flappy-bird/test/gravity.test.js",
+      "games/flappy-bird/test/collision.test.js",
+      "games/flappy-bird/test/bird.test.js",
+      "games/flappy-bird/test/pipe.test.js",
+      "games/flappy-bird/test/particle.test.js",
+      "games/flappy-bird/test/score.test.js"
+    ]
+  }
+}

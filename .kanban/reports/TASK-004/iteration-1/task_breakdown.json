@@ -1,0 +1,134 @@
+{
+  "task_id": "TASK-004",
+  "iteration": 1,
+  "last_updated": "2026-05-02T16:35:00Z",
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "项目骨架与配置模块",
+      "description": "创建 games/breakout/ 目录结构，编写 index.html 入口文件、CSS 深色主题样式、package.json (含 Vitest 依赖)，以及 src/config.js 常量配置(画布尺寸、速度、颜色、关卡布局数据)。",
+      "priority": "high",
+      "estimated_files": [
+        "games/breakout/index.html",
+        "games/breakout/css/style.css",
+        "games/breakout/package.json",
+        "games/breakout/src/config.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "游戏核心类: Ball、Paddle、Brick",
+      "description": "实现 Ball 类(位置、速度向量、运动更新、边界反弹计算)、Paddle 类(位置、宽度、键盘/鼠标输入响应、边界约束)、Brick 类(位置、尺寸、颜色、存活状态)。碰撞检测逻辑独立为 collision.js 中的纯函数: AABB 碰撞、球与矩形碰撞面判定、球与挡板反弹角度计算。",
+      "priority": "high",
+      "estimated_files": [
+        "games/breakout/src/core/ball.js",
+        "games/breakout/src/core/paddle.js",
+        "games/breakout/src/core/brick.js",
+        "games/breakout/src/core/collision.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "游戏状态机与输入管理",
+      "description": "实现 state.js 游戏状态机(Ready/Playing/Paused/GameOver/Win 状态转换、转换条件验证)和 input.js 输入管理器(统一抽象键盘事件和鼠标事件，提供当前帧的输入状态查询接口，支持多键同时按下)。",
+      "priority": "high",
+      "estimated_files": [
+        "games/breakout/src/state.js",
+        "games/breakout/src/input.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-004",
+      "title": "粒子系统与道具系统",
+      "description": "实现 Particle 类(位置、速度、颜色、透明度、生命周期)和 ParticleSystem 类(批量管理粒子: 生成、更新、移除死亡粒子、渲染)。实现 Powerup 类(道具类型枚举 Widen/MultiBall/Slow、位置、下落速度、碰撞检测)及道具效果应用逻辑(挡板加宽定时恢复、球分裂、球减速定时恢复)。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/breakout/src/core/particle.js",
+        "games/breakout/src/core/powerup.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-005",
+      "title": "渲染器与游戏主循环",
+      "description": "实现 renderer.js(分层渲染: 背景 -> 砖块 -> 道具 -> 弹球 -> 挡板 -> 粒子 -> UI 文字，Canvas 2D 绘制函数)。实现 Game 类(游戏主循环 requestAnimationFrame、帧更新调度: 输入处理 -> 物理更新 -> 碰撞检测 -> 道具更新 -> 粒子更新 -> 渲染、关卡切换、分数/生命管理、通关/失败判定)。",
+      "priority": "high",
+      "estimated_files": [
+        "games/breakout/src/renderer.js",
+        "games/breakout/src/core/game.js"
+      ],
+      "dependencies": ["ST-002", "ST-003", "ST-004"]
+    },
+    {
+      "id": "ST-006",
+      "title": "入口文件与多关卡数据",
+      "description": "实现 main.js(DOMContentLoaded 中初始化 Canvas、创建 Game 实例、绑定事件、启动游戏循环)。在 config.js 中定义至少 3 个关卡的砖块布局数据(不同行列数、砖块颜色、难度参数)，Game 类中实现关卡切换逻辑。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/breakout/src/main.js"
+      ],
+      "dependencies": ["ST-005"]
+    },
+    {
+      "id": "ST-007",
+      "title": "单元测试: 核心物理与碰撞",
+      "description": "使用 Vitest 编写核心模块的单元测试: ball.test.js(弹球运动更新、边界反弹向量计算)、collision.test.js(AABB 碰撞检测、球-矩形碰撞面判定、球-挡板反弹角度随击中位置变化)、paddle.test.js(挡板移动范围约束、输入响应)、brick.test.js(砖块布局生成、砖块销毁状态切换)。确保核心逻辑测试覆盖率 >= 80%。",
+      "priority": "high",
+      "estimated_files": [
+        "games/breakout/test/ball.test.js",
+        "games/breakout/test/collision.test.js",
+        "games/breakout/test/paddle.test.js",
+        "games/breakout/test/brick.test.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-008",
+      "title": "单元测试: 粒子与道具系统",
+      "description": "使用 Vitest 编写粒子和道具系统的单元测试: particle.test.js(粒子生成、生命周期衰减、死亡判定、ParticleSystem 批量管理)、powerup.test.js(道具掉落位置、类型分配、效果持续时间、挡板加宽/恢复、多球分裂逻辑)。",
+      "priority": "medium",
+      "estimated_files": [
+        "games/breakout/test/particle.test.js",
+        "games/breakout/test/powerup.test.js"
+      ],
+      "dependencies": ["ST-004"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "games/breakout/index.html",
+      "games/breakout/css/style.css",
+      "games/breakout/package.json",
+      "games/breakout/src/config.js",
+      "games/breakout/src/main.js",
+      "games/breakout/src/input.js",
+      "games/breakout/src/state.js",
+      "games/breakout/src/renderer.js",
+      "games/breakout/src/core/game.js",
+      "games/breakout/src/core/ball.js",
+      "games/breakout/src/core/paddle.js",
+      "games/breakout/src/core/brick.js",
+      "games/breakout/src/core/collision.js",
+      "games/breakout/src/core/particle.js",
+      "games/breakout/src/core/powerup.js",
+      "games/breakout/test/ball.test.js",
+      "games/breakout/test/collision.test.js",
+      "games/breakout/test/paddle.test.js",
+      "games/breakout/test/brick.test.js",
+      "games/breakout/test/particle.test.js",
+      "games/breakout/test/powerup.test.js"
+    ],
+    "modified_files": [],
+    "test_files": [
+      "games/breakout/test/ball.test.js",
+      "games/breakout/test/collision.test.js",
+      "games/breakout/test/paddle.test.js",
+      "games/breakout/test/brick.test.js",
+      "games/breakout/test/particle.test.js",
+      "games/breakout/test/powerup.test.js"
+    ]
+  }
+}

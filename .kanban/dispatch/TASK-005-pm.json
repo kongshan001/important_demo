@@ -1,0 +1,29 @@
+{
+  "role": "pm",
+  "task_id": "TASK-005",
+  "task_title": "编写Flappy Bird游戏",
+  "task_description": "实现经典的Flappy Bird游戏，使用Canvas渲染，点击/空格键控制小鸟飞翔，随机生成管道障碍，带有重力物理、分数系统和粒子特效",
+  "iteration": 1,
+  "worktree_path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-005-编写flappy-bird游戏",
+  "report_dir": ".kanban/reports/TASK-005/iteration-1",
+  "report_file": ".kanban/reports/TASK-005/iteration-1/pm_report.json",
+  "required_fields": [
+    "score",
+    "improvements",
+    "risks",
+    "extended_requirements",
+    "requirement_coverage"
+  ],
+  "schema": {
+    "score": "number (0-10)",
+    "improvements": "array of strings (改善建议)",
+    "risks": "array of strings (风险点)",
+    "extended_requirements": "array of objects {requirement, priority, rationale}",
+    "requirement_coverage": {
+      "total_points": "number",
+      "covered_points": "number",
+      "coverage_rate": "number (0-1)",
+      "uncovered": "array of strings"
+    }
+  }
+}

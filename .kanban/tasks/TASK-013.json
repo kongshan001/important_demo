@@ -1,0 +1,31 @@
+{
+  "id": "TASK-013",
+  "title": "迭代优化Dashboard可视化界面",
+  "description": "对已完成的dashboard进行功能增强和体验优化，包括但不限于：1) 任务详情面板增强（显示完整评估报告内容而非原始JSON）2) 看板列支持拖拽或排序 3) Config查看器支持折叠展开 4) Docs文件树支持子目录折叠 5) 响应式布局适配 6) 暗色/亮色主题切换 7) 搜索和筛选功能 8) 更丰富的数据统计和图表",
+  "engine": "claude-code",
+  "status": "pending",
+  "phase": null,
+  "phase_lock": null,
+  "assignee": null,
+  "worktree": {
+    "branch": "feature/TASK-013-迭代优化dashboard可视化",
+    "path": "",
+    "base": "main"
+  },
+  "iteration": 0,
+  "max_iterations": 6,
+  "token_budget": 500000,
+  "token_used": 0,
+  "scores": {},
+  "depends_on": [],
+  "modified_files": [],
+  "task_breakdown": {
+    "file": "",
+    "subtasks": []
+  },
+  "history": [],
+  "user_decision": null,
+  "created_at": "2026-05-03T03:26:21Z",
+  "updated_at": "2026-05-03T03:26:21Z",
+  "entered_at": null
+}

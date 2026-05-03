@@ -1,0 +1,88 @@
+{
+  "id": "TASK-005",
+  "title": "编写Flappy Bird游戏",
+  "description": "实现经典的Flappy Bird游戏，使用Canvas渲染，点击/空格键控制小鸟飞翔，随机生成管道障碍，带有重力物理、分数系统和粒子特效",
+  "engine": "claude-code",
+  "status": "archived",
+  "phase": "archive",
+  "phase_lock": "archive",
+  "assignee": null,
+  "worktree": {
+    "branch": "feature/TASK-005-编写flappy-bird游戏",
+    "path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-005-编写flappy-bird-game",
+    "base": "main"
+  },
+  "iteration": 2,
+  "max_iterations": 6,
+  "token_budget": 500000,
+  "token_used": 0,
+  "scores": {
+    "designer": 9.475,
+    "pm": 9.5,
+    "code_reviewer": 9.425,
+    "qa": 9.13
+  },
+  "depends_on": [],
+  "modified_files": [],
+  "task_breakdown": {
+    "file": "",
+    "subtasks": []
+  },
+  "history": [
+    {
+      "phase": "plan",
+      "status": "completed",
+      "entered_at": "2026-05-02T17:34:46Z",
+      "exited_at": "2026-05-02T17:38:20Z"
+    },
+    {
+      "phase": "execute",
+      "status": "completed",
+      "entered_at": "2026-05-02T17:38:20Z",
+      "exited_at": "2026-05-02T17:52:00Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-02T17:52:00Z",
+      "exited_at": "2026-05-03T02:30:00Z",
+      "iteration": 1,
+      "scores": {
+        "designer": 9.375,
+        "pm": 9.3,
+        "code_reviewer": 9.1,
+        "qa": 7.75
+      }
+    },
+    {
+      "phase": "execute",
+      "status": "completed",
+      "entered_at": "2026-05-03T02:31:00Z",
+      "exited_at": "2026-05-03T02:45:00Z",
+      "iteration": 2,
+      "mode": "hot"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-03T02:46:00Z",
+      "exited_at": "2026-05-03T03:00:00Z",
+      "iteration": 2,
+      "scores": {
+        "designer": 9.475,
+        "pm": 9.5,
+        "code_reviewer": 9.425,
+        "qa": 9.13
+      }
+    },
+    {
+      "phase": "user_decision",
+      "status": "entered",
+      "entered_at": "2026-05-03T03:00:00Z"
+    }
+  ],
+  "user_decision": null,
+  "created_at": "2026-05-02T17:34:40Z",
+  "updated_at": "2026-05-03T03:00:00Z",
+  "entered_at": "2026-05-03T03:00:00Z"
+}

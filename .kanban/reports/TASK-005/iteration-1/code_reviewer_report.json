@@ -1,0 +1,130 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-005",
+  "iteration": 1,
+  "scores": {
+    "architecture": 9.2,
+    "code_quality": 9.0,
+    "security": 9.5,
+    "test_coverage": 8.8
+  },
+  "score": 9.1,
+  "issues": [
+    "ground.js getBoundingBox() uses CANVAS_HEIGHT (600) for width field instead of CANVAS_WIDTH (400). Comment says 'wide enough for full canvas' but it is semantically wrong and could confuse future maintainers. The bounding box width should be CANVAS_WIDTH.",
+    "background.js drawCityscape() calls Math.random() inside the render loop (line 148) for window rendering. This causes windows to flicker randomly every frame since new random values are generated each render call. This is a visual rendering bug.",
+    "background.js pre-generates star and cloud positions at module load time using Math.random(), making them non-deterministic across page loads. This is acceptable for a game but worth noting.",
+    "particle.js Particle constructor uses Math.random() for size (line 35). While acceptable for visual randomness, this means Particle objects are non-deterministic which makes snapshot-style testing harder.",
+    "pipe.js PipeManager._getRightmostPipeX() uses Math.max(...this.pipes.map(...)) which could cause a stack overflow if pipes array grows extremely large. This is unlikely in practice but worth noting for robustness.",
+    "pipe.js update() method returns newScore which is always 0 (never assigned). The variable is declared but never populated with actual scoring data. This is dead code."
+  ],
+  "suggestions": [
+    "Fix ground.js getBoundingBox() width to use CANVAS_WIDTH instead of CANVAS_HEIGHT for semantic correctness.",
+    "Pre-generate window on/off state for buildings in background.js instead of calling Math.random() during rendering to prevent window flickering.",
+    "Remove the unused newScore return value from PipeManager.update() or actually populate it with scoring data.",
+    "Consider adding a seedable PRNG for reproducible visual generation (stars, clouds, buildings) to support deterministic testing.",
+    "Add JSDoc type imports consistently across all modules. Some files use @param inline types while others import types.",
+    "Consider extracting the stripeWidth constant (24) in renderer.js drawGround() to config.js for consistency with the 'all constants in config' principle.",
+    "Add error boundary around the canvas context retrieval in main.js (getContext('2d') can theoretically return null)."
+  ],
+  "improvements": [
+    "The score.test.js tests localStorage behavior manually rather than testing the Game class's _saveHighScore/_loadHighScore methods directly. Consider testing through the Game class for better integration coverage.",
+    "The test suite covers pure functions thoroughly but lacks integration tests for the Game class main loop, state transitions, and the rendering pipeline.",
+    "Consider adding a vitest.config.js to configure coverage thresholds and enforce the >=80% coverage requirement from the requirements.",
+    "The index.html has hard-coded width/height attributes on the canvas that duplicate the values in config.js. Consider setting these only from main.js to maintain single source of truth."
+  ],
+  "risks": [
+    "The Math.random() in drawCityscape render loop causes per-frame flickering of building windows - this is a visual bug that would be noticeable during gameplay.",
+    "The ground.js bounding box width bug (CANVAS_HEIGHT instead of CANVAS_WIDTH) is currently harmless because CANVAS_HEIGHT (600) > CANVAS_WIDTH (400), but if canvas dimensions were changed to be wider than tall, collision detection would break."
+  ],
+  "architecture_issues": [],
+  "code_style_violations": [],
+  "dimensions": {
+    "architecture": {
+      "score": 9.2,
+      "findings": [
+        "Excellent module separation: config, physics (pure functions), core (game objects), rendering, input, state, and entry point are all cleanly separated into dedicated modules.",
+        "Physics engine (gravity.js, collision.js) is purely functional with zero DOM dependencies - all functions take plain data in and return plain data out. This is exactly as required.",
+        "Rendering is fully separated from game logic. The Game class builds a scene data object and passes it to renderScene(), which orchestrates all drawing. No game state mutation happens in the renderer.",
+        "State machine pattern in state.js is clean with validated transitions, enter/exit callbacks, and reset capability.",
+        "Layer ordering in renderer (background -> pipes -> ground -> bird -> particles -> UI) is correct and clearly documented.",
+        "Difficulty scaling is cleanly centralized in config.js with getScrollSpeed() and getGapSize() pure functions.",
+        "ES Module usage is consistent throughout with no global variable pollution.",
+        "Dependency graph is clean and acyclic: main -> game -> {bird, pipe, ground, particle, state, renderer, collision}; renderer -> background; bird/gravity, collision are leaf nodes.",
+        "InputManager provides clean abstraction over keyboard/mouse/touch with consume pattern to prevent input leaking across frames."
+      ],
+      "issues": [
+        "ParticleSystem.render() is defined inside the particle module rather than in renderer.js, slightly blurring the separation between game objects and rendering. However, this is a pragmatic choice since particles are simple circles.",
+        "The Game class is fairly large (220 lines) and handles state-specific logic via if/else chains. A future improvement could use the State pattern with per-state update methods."
+      ]
+    },
+    "code_quality": {
+      "score": 9.0,
+      "findings": [
+        "All constants are extracted to config.js with clear JSDoc comments. No magic numbers found in source files with the minor exception of stripeWidth=24 in renderer.js.",
+        "Naming is consistently semantic and self-documenting: getBoundingBox(), isOffScreen(), getTopPipeBox(), checkScore(), deathExplosion(), scoreCelebration().",
+        "JSDoc comments are present on every public method and function, with proper @param and @returns annotations.",
+        "Pure functions in physics/ are properly documented as side-effect free and return new objects rather than mutating inputs.",
+        "Error handling is present for localStorage operations (try/catch in _loadHighScore and _saveHighScore) and canvas element detection (null check in main.js).",
+        "The delta time is capped at 50ms in the game loop to prevent physics explosion after tab suspension - good defensive coding.",
+        "Code follows DRY principles well - no significant duplication found.",
+        "All text rendering uses Canvas fillText() exclusively. Zero usage of innerHTML, outerHTML, insertAdjacentHTML, eval, Function constructor, or document.write anywhere in the codebase."
+      ],
+      "issues": [
+        "ground.js line 41: getBoundingBox() uses CANVAS_HEIGHT for width instead of CANVAS_WIDTH. The comment 'wide enough for full canvas' suggests intent was to span the full width, but using height constant is semantically incorrect.",
+        "background.js line 148: Math.random() called inside the render loop for building window rendering causes visual flickering each frame.",
+        "pipe.js line 128: newScore variable in update() is declared but never assigned a non-zero value - dead code.",
+        "particle.js line 35: Particle size uses hardcoded range (3 + Math.random() * 3) rather than config constants."
+      ]
+    },
+    "security": {
+      "score": 9.5,
+      "findings": [
+        "Zero usage of innerHTML, outerHTML, insertAdjacentHTML, eval, Function constructor, or document.write in the entire codebase.",
+        "All text display uses Canvas fillText() which is inherently XSS-safe.",
+        "The index.html contains only static markup with no dynamic content injection points.",
+        "localStorage usage is limited to a known constant key ('flappyBirdHighScore') with parsed integer values only.",
+        "No user input is ever reflected into the DOM or into script execution contexts.",
+        "No external resources are loaded (no CDN scripts, no external images, no fetch calls).",
+        "The game has zero runtime dependencies beyond the browser Canvas API.",
+        "Input handling properly prevents default on spacebar and touchstart to avoid unwanted page scrolling."
+      ],
+      "issues": [
+        "localStorage.setItem uses String(this.highScore) which is safe (always a number), but wrapping in try/catch is good practice and already done."
+      ]
+    },
+    "test_coverage": {
+      "score": 8.8,
+      "findings": [
+        "79 tests across 6 test files, all passing.",
+        "Physics pure functions (gravity.js, collision.js) have thorough test coverage including: basic behavior, edge cases, boundary conditions, immutability verification, and negative value handling.",
+        "Bird class tests cover: initial state, gravity update, jump force, reset, bounding box, rotation, and max speed clamping.",
+        "Pipe/PipeManager tests cover: initialization, scrolling, off-screen detection, bounding boxes, generation, recycling, scoring, and reset.",
+        "Particle/ParticleSystem tests cover: initialization, movement, lifetime decay, death, opacity, spawning, clearing, explosion/celebration presets, and max count limits.",
+        "Score tests cover: localStorage persistence, key correctness, high score update logic, and difficulty scaling functions (getScrollSpeed, getGapSize).",
+        "Pure function immutability is explicitly tested (verifying original objects are not mutated).",
+        "Test naming is descriptive and follows 'should...when...' pattern consistently."
+      ],
+      "issues": [
+        "No integration tests for the Game class main loop or state transition flow. The most critical orchestration logic (collision -> game over -> restart) is not tested end-to-end.",
+        "The score.test.js tests mock localStorage manually rather than using vitest's built-in vi.fn() mocking. While functional, it tests the localStorage API rather than the Game class's scoring behavior.",
+        "No tests for renderer.js, background.js, input.js, or state.js modules. While some of these are DOM-dependent, the GameStateMachine transition logic could be tested in isolation.",
+        "No tests for the Ground class beyond what is implicitly covered.",
+        "No edge case tests for extremely high delta times, zero-width bounding boxes, or NaN inputs.",
+        "The vitest.config.js is missing, so there is no coverage threshold enforcement."
+      ]
+    }
+  },
+  "summary": "The Flappy Bird implementation demonstrates strong software engineering practices with clean module separation, pure-function physics, zero XSS risk, and comprehensive unit testing. The architecture follows the specified module layout precisely. Key highlights include: (1) physics/collision modules are truly pure functions with zero DOM dependencies, (2) rendering is fully separated from game logic via a scene data pattern, (3) all text rendering uses Canvas fillText with zero innerHTML usage, (4) 79 tests all pass with thorough coverage of core modules. Two bugs were identified: a semantic error in ground.js bounding box (CANVAS_HEIGHT used instead of CANVAS_WIDTH), and per-frame Math.random() in cityscape rendering causing window flickering. A minor dead code issue exists in PipeManager.update(). The test suite is solid but lacks integration coverage for the Game class orchestration and state transitions. Overall this is high-quality, well-structured code that meets the stated requirements with minor issues that do not block functionality.",
+  "passed": true,
+  "critical_issues": [],
+  "improvement_suggestions": [
+    "Fix ground.js getBoundingBox() to use CANVAS_WIDTH instead of CANVAS_HEIGHT for the width field.",
+    "Fix background.js drawCityscape() to pre-generate window states instead of calling Math.random() in the render loop.",
+    "Remove the dead newScore variable from PipeManager.update() or populate it correctly.",
+    "Add vitest.config.js with coverage threshold configuration.",
+    "Add integration tests for Game class state transitions and main loop.",
+    "Add unit tests for GameStateMachine transitions and callbacks.",
+    "Extract the stripeWidth=24 magic number in renderer.js to config.js.",
+    "Extract Particle size range constants to config.js."
+  ]
+}

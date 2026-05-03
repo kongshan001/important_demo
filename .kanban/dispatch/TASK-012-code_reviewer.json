@@ -1,0 +1,12 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-012",
+  "task_title": "编写弹球台游戏",
+  "task_description": "Pinball game with physics engine, flippers, plunger, bumpers, scoring, multi-ball",
+  "iteration": 2,
+  "worktree_path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-012-编写弹球台游戏",
+  "output_dir": "games",
+  "report_dir": ".kanban/reports/TASK-012/iteration-2",
+  "report_file": ".kanban/reports/TASK-012/iteration-2/code_reviewer_report.json",
+  "required_fields": ["score", "issues", "suggestions", "improvements"]
+}

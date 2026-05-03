@@ -1,0 +1,88 @@
+{
+  "id": "TASK-012",
+  "title": "编写弹球台游戏",
+  "description": "--desc",
+  "engine": "claude-code",
+  "status": "archive",
+  "phase": "archive",
+  "phase_lock": "archive",
+  "assignee": null,
+  "worktree": {
+    "branch": "feature/TASK-012-编写弹球台游戏",
+    "path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-012-编写弹球台游戏",
+    "base": "main"
+  },
+  "iteration": 2,
+  "max_iterations": 6,
+  "token_budget": 500000,
+  "token_used": 0,
+  "scores": {
+    "code_reviewer": {
+      "score": 9,
+      "passed": true,
+      "report": ".kanban/reports/TASK-012/iteration-2/code_reviewer_report.json"
+    },
+    "qa": {
+      "score": 9.325,
+      "passed": true,
+      "report": ".kanban/reports/TASK-012/iteration-2/qa_report.json"
+    },
+    "pm": {
+      "score": 9.5,
+      "passed": true,
+      "report": ".kanban/reports/TASK-012/iteration-2/pm_report.json"
+    },
+    "designer": {
+      "score": 9.25,
+      "passed": true,
+      "report": ".kanban/reports/TASK-012/iteration-2/designer_report.json"
+    }
+  },
+  "depends_on": [],
+  "modified_files": [],
+  "task_breakdown": {
+    "file": "",
+    "subtasks": []
+  },
+  "history": [
+    {
+      "phase": "plan",
+      "status": "completed",
+      "entered_at": "2026-05-03T01:38:13Z",
+      "exited_at": "2026-05-03T01:43:23Z"
+    },
+    {
+      "phase": "execute",
+      "status": "completed",
+      "entered_at": "2026-05-03T01:43:23Z",
+      "exited_at": "2026-05-03T02:14:16Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "entered",
+      "entered_at": "2026-05-03T02:14:16Z"
+    },
+    {
+      "phase": "self_improve",
+      "iteration": 2,
+      "type": "hot",
+      "entered_at": "2026-05-03T02:19:15Z",
+      "status": "completed",
+      "exited_at": "2026-05-03T02:44:26Z"
+    },
+    {
+      "phase": "user_decision",
+      "status": "entered",
+      "entered_at": "2026-05-03T02:44:32Z"
+    },
+    {
+      "phase": "archive",
+      "status": "entered",
+      "entered_at": "2026-05-03T03:19:18Z"
+    }
+  ],
+  "user_decision": null,
+  "created_at": "2026-05-03T01:38:05Z",
+  "updated_at": "2026-05-03T02:44:21Z",
+  "entered_at": "2026-05-03T03:19:18Z"
+}

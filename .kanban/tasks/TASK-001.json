@@ -1,0 +1,114 @@
+{
+  "id": "TASK-001",
+  "title": "编写贪食蛇",
+  "description": "实现一个经典的贪食蛇(Snake)游戏",
+  "engine": "claude-code",
+  "status": "archived",
+  "phase": "archive",
+  "phase_lock": "archive",
+  "assignee": null,
+  "worktree": {
+    "branch": "feature/TASK-001-编写贪食蛇",
+    "path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-001-编写贪食蛇",
+    "base": "main"
+  },
+  "iteration": 3,
+  "max_iterations": 6,
+  "token_budget": 500000,
+  "token_used": 0,
+  "scores": {
+    "code_reviewer": {
+      "score": 9.31,
+      "passed": true,
+      "report": ".kanban/reports/TASK-001/iteration-3/code_reviewer_report.json"
+    },
+    "qa": {
+      "score": 9.375,
+      "passed": true,
+      "report": ".kanban/reports/TASK-001/iteration-3/qa_report.json"
+    },
+    "pm": {
+      "score": 9.375,
+      "passed": true,
+      "report": ".kanban/reports/TASK-001/iteration-3/pm_report.json"
+    },
+    "designer": {
+      "score": 9.2,
+      "passed": true,
+      "report": ".kanban/reports/TASK-001/iteration-3/designer_report.json"
+    }
+  },
+  "depends_on": [],
+  "modified_files": [],
+  "task_breakdown": {
+    "file": ".kanban/reports/TASK-001/iteration-1/task_breakdown.json",
+    "subtasks": []
+  },
+  "history": [
+    {
+      "phase": "plan",
+      "status": "completed",
+      "entered_at": "2026-05-02T14:36:17Z"
+    },
+    {
+      "phase": "execute",
+      "status": "completed",
+      "entered_at": "2026-05-02T14:37:00Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-02T14:49:13Z",
+      "exited_at": "2026-05-02T14:55:03Z"
+    },
+    {
+      "phase": "self_improve",
+      "iteration": 2,
+      "type": "full",
+      "entered_at": "2026-05-02T14:55:20Z"
+    },
+    {
+      "phase": "plan",
+      "status": "completed",
+      "entered_at": "2026-05-02T14:55:52Z",
+      "exited_at": "2026-05-02T14:59:55Z"
+    },
+    {
+      "phase": "execute",
+      "status": "entered",
+      "entered_at": "2026-05-02T15:00:05Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-02T15:12:54Z",
+      "exited_at": "2026-05-02T15:19:42Z"
+    },
+    {
+      "phase": "self_improve",
+      "iteration": 3,
+      "type": "hot",
+      "entered_at": "2026-05-02T15:19:50Z"
+    },
+    {
+      "phase": "execute",
+      "status": "entered",
+      "entered_at": "2026-05-02T15:19:58Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-02T15:32:13Z",
+      "exited_at": "2026-05-02T15:39:46Z"
+    },
+    {
+      "phase": "user_decision",
+      "status": "entered",
+      "entered_at": "2026-05-02T15:40:36Z"
+    }
+  ],
+  "user_decision": null,
+  "created_at": "2026-05-02T14:36:17Z",
+  "updated_at": "2026-05-02T15:39:40Z",
+  "entered_at": "2026-05-02T15:40:36Z"
+}

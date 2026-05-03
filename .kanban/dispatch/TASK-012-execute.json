@@ -1,0 +1,11 @@
+{
+  "task_id": "TASK-012",
+  "title": "编写弹球台游戏",
+  "description": "--desc",
+  "iteration": 1,
+  "worktree_path": "",
+  "output_dir": "games",
+  "report_dir": ".kanban/reports/TASK-012/iteration-1",
+  "requirements_file": ".kanban/reports/TASK-012/iteration-1/requirements.md",
+  "breakdown_file": ".kanban/reports/TASK-012/iteration-1/task_breakdown.json"
+}

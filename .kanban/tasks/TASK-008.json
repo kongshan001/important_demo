@@ -1,0 +1,75 @@
+{
+  "id": "TASK-008",
+  "title": "编写贪吃豆人游戏",
+  "description": "实现经典贪吃豆人(Pac-Man)游戏，使用Canvas渲染，玩家控制豆人在迷宫中吃豆子、吃能量豆后可追击幽灵，支持4种不同性格的幽灵AI（追踪/埋伏/随机/巡逻）、分数系统、生命值、关卡递进、迷宫渲染、暗色主题和动画特效",
+  "engine": "claude-code",
+  "status": "archived",
+  "phase": "archive",
+  "phase_lock": "archive",
+  "assignee": null,
+  "worktree": {
+    "branch": "feature/TASK-008-编写贪吃豆人游戏",
+    "path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-008-编写贪吃豆人游戏",
+    "base": "main"
+  },
+  "iteration": 2,
+  "max_iterations": 6,
+  "token_budget": 500000,
+  "token_used": 0,
+  "scores": {
+    "code_reviewer": 9,
+    "qa": 9.4,
+    "pm": 9.125,
+    "designer": 9.25
+  },
+  "depends_on": [],
+  "modified_files": [],
+  "task_breakdown": {
+    "file": "",
+    "subtasks": []
+  },
+  "history": [
+    {
+      "phase": "plan",
+      "status": "completed",
+      "entered_at": "2026-05-02T20:36:14Z",
+      "exited_at": "2026-05-02T20:39:56Z"
+    },
+    {
+      "phase": "execute",
+      "status": "completed",
+      "entered_at": "2026-05-02T20:39:57Z",
+      "exited_at": "2026-05-02T21:02:29Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-02T21:02:30Z",
+      "exited_at": "2026-05-03T05:50:00Z"
+    },
+    {
+      "phase": "execute",
+      "status": "completed",
+      "entered_at": "2026-05-03T05:51:00Z",
+      "iteration": 2,
+      "mode": "hot",
+      "exited_at": "2026-05-03T07:15:00Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-03T07:15:00Z",
+      "iteration": 2,
+      "exited_at": "2026-05-03T07:35:00Z"
+    },
+    {
+      "phase": "user_decision",
+      "status": "entered",
+      "entered_at": "2026-05-03T07:35:00Z"
+    }
+  ],
+  "user_decision": null,
+  "created_at": "2026-05-02T20:36:09Z",
+  "updated_at": "2026-05-03T07:35:00Z",
+  "entered_at": "2026-05-03T07:35:00Z"
+}

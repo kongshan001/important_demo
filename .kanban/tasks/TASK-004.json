@@ -1,0 +1,92 @@
+{
+  "id": "TASK-004",
+  "title": "编写打砖块游戏",
+  "description": "实现经典的打砖块(Breakout)游戏，使用Canvas渲染，支持键盘和鼠标控制，带有多关卡、粒子特效和分数系统",
+  "engine": "claude-code",
+  "status": "archived",
+  "phase": "archive",
+  "phase_lock": "archive",
+  "assignee": null,
+  "worktree": {
+    "branch": "feature/TASK-004-编写打砖块游戏",
+    "path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-004-编写打砖块游戏",
+    "base": "main"
+  },
+  "iteration": 2,
+  "max_iterations": 6,
+  "token_budget": 500000,
+  "token_used": 0,
+  "scores": {
+    "code_reviewer": {
+      "score": 9.175,
+      "passed": true,
+      "report": ".kanban/reports/TASK-004/iteration-2/code_reviewer_report.json"
+    },
+    "qa": {
+      "score": 9.3,
+      "passed": true,
+      "report": ".kanban/reports/TASK-004/iteration-2/qa_report.json"
+    },
+    "pm": {
+      "score": 9.425,
+      "passed": true,
+      "report": ".kanban/reports/TASK-004/iteration-2/pm_report.json"
+    },
+    "designer": {
+      "score": 9.05,
+      "passed": true,
+      "report": ".kanban/reports/TASK-004/iteration-2/designer_report.json"
+    }
+  },
+  "depends_on": [],
+  "modified_files": [],
+  "task_breakdown": {
+    "file": "",
+    "subtasks": []
+  },
+  "history": [
+    {
+      "phase": "plan",
+      "status": "completed",
+      "entered_at": "2026-05-02T16:34:46Z",
+      "exited_at": "2026-05-02T16:37:46Z"
+    },
+    {
+      "phase": "execute",
+      "status": "entered",
+      "entered_at": "2026-05-02T16:37:47Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-02T16:52:58Z",
+      "exited_at": "2026-05-02T16:58:06Z"
+    },
+    {
+      "phase": "self_improve",
+      "iteration": 2,
+      "type": "hot",
+      "entered_at": "2026-05-02T16:58:16Z"
+    },
+    {
+      "phase": "execute",
+      "status": "entered",
+      "entered_at": "2026-05-02T16:58:16Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-02T17:04:09Z",
+      "exited_at": "2026-05-02T17:15:44Z"
+    },
+    {
+      "phase": "user_decision",
+      "status": "entered",
+      "entered_at": "2026-05-02T17:15:52Z"
+    }
+  ],
+  "user_decision": null,
+  "created_at": "2026-05-02T16:34:40Z",
+  "updated_at": "2026-05-02T17:15:44Z",
+  "entered_at": "2026-05-02T17:15:52Z"
+}

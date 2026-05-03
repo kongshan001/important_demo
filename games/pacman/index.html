@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pac-Man</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    <div id="side-panel">
+      <h1 id="game-title">PAC-MAN</h1>
+      <div id="level-info">
+        <div id="level-name">LEVEL 1</div>
+      </div>
+      <div id="stats">
+        <div id="score-display">
+          <span class="stat-label">Score</span>
+          <span id="score-count" class="stat-value">0</span>
+        </div>
+        <div id="high-score-display">
+          <span class="stat-label">High Score</span>
+          <span id="high-score-count" class="stat-value">0</span>
+        </div>
+        <div id="lives-display">
+          <span class="stat-label">Lives</span>
+          <span id="lives-count" class="stat-value"></span>
+        </div>
+      </div>
+      <div id="controls-hint">
+        WASD/Arrows: Move<br>
+        P: Pause &nbsp; R: Reset<br>
+        Enter: Start
+      </div>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

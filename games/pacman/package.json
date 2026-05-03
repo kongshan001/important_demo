@@ -1,0 +1,14 @@
+{
+  "name": "pacman",
+  "version": "1.0.0",
+  "description": "Classic Pac-Man game with dark theme",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^1.6.1",
+    "vitest": "^1.6.0"
+  }
+}

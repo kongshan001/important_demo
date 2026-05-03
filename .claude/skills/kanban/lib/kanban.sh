@@ -688,86 +688,212 @@ kanban_iteration_summary() {
   echo "  /kanban decide $task_id --action abort"
 }
 
-# 变更摘要 — 在 user_decision 阶段展示任务改动内容和文件链接
-# 输出 markdown 格式，包含文件路径链接和变更统计
+# 变更摘要 — 在 user_decision 阶段展示任务全景总结
+# 聚合: 需求背景、技术方案、任务拆解与进度、质量评估、变更文件
 kanban_changes_summary() {
   local task_id="$1"
   local tf=$(task_file "$task_id")
   [ ! -f "$tf" ] && { echo "ERROR: $task_id not found"; return 1; }
 
   local wt_path=$(jq -r '.worktree.path // ""' "$tf")
-  local wt_branch=$(jq -r '.worktree.branch // ""' "$tf")
   local trunk=$(jq -r '.trunk // "main"' "$KANBAN_DIR/config.json" 2>/dev/null || echo "main")
   local iter=$(jq -r '.iteration // 1' "$tf")
+  local title=$(jq -r '.title // ""' "$tf")
+  local rdir=$(report_dir "$task_id" "$iter")
 
-  echo "=== $task_id 变更摘要 ==="
+  # 检测多级 .kanban/ 位置：CWD、worktree、main repo
+  local wt_kanban=""
+  if [ -n "$wt_path" ] && [ -d "$wt_path/.kanban" ]; then
+    wt_kanban="$wt_path/.kanban"
+  fi
+  # 推算 main repo 的 .kanban/（从 worktree 路径中去掉 .kanban/worktrees/TASK-NNN）
+  local main_kanban=""
+  if [[ "$wt_path" == *"/.kanban/worktrees/"* ]]; then
+    main_kanban="${wt_path%%/.kanban/worktrees/*}/.kanban"
+  fi
+  # 在多个可能的位置查找产物文件
+  _find_artifact() {
+    local name="$1"
+    local search_iter="${2:-$iter}"
+    # CWD 的 .kanban/（当前迭代 → iteration-1）
+    local d=$(report_dir "$task_id" "$search_iter")
+    [ -f "$d/$name" ] && { echo "$d/$name"; return; }
+    if [ "$search_iter" != "1" ]; then
+      d=$(report_dir "$task_id" 1)
+      [ -f "$d/$name" ] && { echo "$d/$name"; return; }
+    fi
+    # main repo 的 .kanban/（从 worktree 运行时，产物通常在这里）
+    if [ -n "$main_kanban" ]; then
+      [ -f "$main_kanban/tasks/${task_id}/iteration-${search_iter}/$name" ] && { echo "$main_kanban/tasks/${task_id}/iteration-${search_iter}/$name"; return; }
+      if [ "$search_iter" != "1" ]; then
+        [ -f "$main_kanban/tasks/${task_id}/iteration-1/$name" ] && { echo "$main_kanban/tasks/${task_id}/iteration-1/$name"; return; }
+      fi
+      [ -f "$main_kanban/reports/${task_id}/iteration-${search_iter}/$name" ] && { echo "$main_kanban/reports/${task_id}/iteration-${search_iter}/$name"; return; }
+      if [ "$search_iter" != "1" ]; then
+        [ -f "$main_kanban/reports/${task_id}/iteration-1/$name" ] && { echo "$main_kanban/reports/${task_id}/iteration-1/$name"; return; }
+      fi
+    fi
+    # worktree 自身的 .kanban/
+    if [ -n "$wt_kanban" ]; then
+      [ -f "$wt_kanban/tasks/${task_id}/iteration-${search_iter}/$name" ] && { echo "$wt_kanban/tasks/${task_id}/iteration-${search_iter}/$name"; return; }
+      [ -f "$wt_kanban/reports/${task_id}/iteration-${search_iter}/$name" ] && { echo "$wt_kanban/reports/${task_id}/iteration-${search_iter}/$name"; return; }
+      if [ "$search_iter" != "1" ]; then
+        [ -f "$wt_kanban/tasks/${task_id}/iteration-1/$name" ] && { echo "$wt_kanban/tasks/${task_id}/iteration-1/$name"; return; }
+        [ -f "$wt_kanban/reports/${task_id}/iteration-1/$name" ] && { echo "$wt_kanban/reports/${task_id}/iteration-1/$name"; return; }
+      fi
+    fi
+    echo ""
+  }
 
-  # 1. Git commit 历史
+  echo "============================================================"
+  echo "  $task_id — $title"
+  echo "  迭代轮次: $iter | 阶段: user_decision"
+  echo "============================================================"
+
+  # ── 1. 需求背景 ──
+  echo ""
+  echo "## 1. 需求背景"
+  local req_file=$(_find_artifact "requirements.md")
+  if [ -n "$req_file" ] && [ -f "$req_file" ]; then
+    echo "  详见 → \`${req_file}\`"
+    echo ""
+    grep -E '^#{2,3} FR-' "$req_file" 2>/dev/null | sed 's/^#/  /' | head -15
+    local fr_count=$(grep -cE '^#{2,3} FR-' "$req_file" 2>/dev/null)
+    fr_count=${fr_count:-0}
+    if [ "$fr_count" -eq 0 ]; then
+      grep -E '^## ' "$req_file" 2>/dev/null | sed 's/^## /  - /' | head -10
+    fi
+  else
+    echo "  (requirements.md 未找到)"
+  fi
+
+  # ── 2. 技术方案 ──
+  echo ""
+  echo "## 2. 技术方案"
+  local decisions_file=$(_find_artifact "execution_decisions.md")
+  if [ -n "$decisions_file" ] && [ -f "$decisions_file" ]; then
+    echo "  详见 → \`${decisions_file}\`"
+    echo ""
+    # 提取决策标题 (### DEC-xxx 或 ## DEC-xxx)
+    grep -E '^#{2,3} DEC-' "$decisions_file" 2>/dev/null | sed 's/^#/  /' | head -15
+    local dec_count=$(grep -cE '^#{2,3} DEC-' "$decisions_file" 2>/dev/null)
+    dec_count=${dec_count:-0}
+    if [ "$dec_count" -eq 0 ]; then
+      grep -E '^## |^### ' "$decisions_file" 2>/dev/null | sed 's/^#/  /' | head -10
+    fi
+  else
+    echo "  (execution_decisions.md 未找到)"
+  fi
+
+  # ── 3. 任务拆解与完成进度 ──
+  echo ""
+  echo "## 3. 任务拆解与完成进度"
+  local breakdown_file=$(_find_artifact "task_breakdown.json")
+  if [ -n "$breakdown_file" ] && [ -f "$breakdown_file" ]; then
+    echo "  详见 → \`${breakdown_file}\`"
+    echo ""
+    local total=$(jq '.subtasks | length' "$breakdown_file")
+    # subtask 没有 status 字段时视为全部完成（已通过评估）
+    local completed=$(jq '[.subtasks[] | select((.status // "completed") == "completed")] | length' "$breakdown_file" 2>/dev/null)
+    [ -z "$completed" ] && completed="$total"
+    echo "  总计: ${completed}/${total} subtasks 完成"
+    echo ""
+    echo "  | ID | 标题 | 优先级 | 依赖 |"
+    echo "  |----|------|--------|------|"
+    jq -r '.subtasks[] | "  | \(.id) | \(.title) | \(.priority) | \(.dependencies | if length > 0 then join(", ") else "-" end) |"' "$breakdown_file" 2>/dev/null | head -25
+  else
+    echo "  (task_breakdown.json 未找到)"
+  fi
+
+  # ── 4. 质量评估 ──
+  echo ""
+  echo "## 4. 质量评估"
+  echo ""
+  # 评分趋势
+  echo "  ### 评分趋势"
+  for i in $(seq 1 "$iter"); do
+    local scores_line=""
+    for role in code_reviewer qa pm designer; do
+      local report=$(_find_artifact "${role}_report.json" "$i")
+      if [ -n "$report" ] && [ -f "$report" ]; then
+        local s=$(jq -r '.average_score // "N/A"' "$report")
+        scores_line="${scores_line}${role}=${s} "
+      elif [ -f "$rdir/${role}_report.json" ]; then
+        local s=$(jq -r '.average_score // "N/A"' "$rdir/${role}_report.json")
+        scores_line="${scores_line}${role}=${s} "
+      fi
+    done
+    [ -n "$scores_line" ] && echo "  - Iteration ${i}: ${scores_line}"
+  done
+
+  # 当前轮次平均分
+  local avg_score=$(jq -r '[.scores[] | .score] | add / length' "$tf" 2>/dev/null || echo "N/A")
+  local all_pass=$(jq -r '[.scores[] | .passed] | all' "$tf" 2>/dev/null || echo "false")
+  local pass_label="PASS"
+  [ "$all_pass" = "false" ] && pass_label="FAIL"
+  echo ""
+  echo "  **当前轮次: ${avg_score}/10 (${pass_label})**"
+
+  # 测试结果
+  echo ""
+  echo "  ### 测试结果"
+  if [ -n "$wt_path" ] && [ -d "$wt_path" ]; then
+    local test_files=$(cd "$wt_path" && find .claude/skills/kanban/test/ -name '*.sh' -type f 2>/dev/null || true)
+    if [ -n "$test_files" ]; then
+      cd "$wt_path"
+      for tf_file in .claude/skills/kanban/test/*.sh; do
+        [ -f "$tf_file" ] || continue
+        local tname=$(basename "$tf_file")
+        local tresult=$(bash "$tf_file" 2>/dev/null | grep -E 'passed.*failed|Passed.*Failed|Results:' | tail -1)
+        echo "  - \`${tname}\`: ${tresult:-ran}"
+      done
+    fi
+  fi
+
+  # 各角色关键发现
+  echo ""
+  echo "  ### 各角色关键发现"
+  for role in code_reviewer qa pm designer; do
+    local report=$(_find_artifact "${role}_report.json")
+    [ -n "$report" ] && [ -f "$report" ] || continue
+    local summary=$(jq -r '.summary // ""' "$report" 2>/dev/null)
+    if [ -n "$summary" ]; then
+      echo "  **${role}** → \`${report}\`"
+      echo "  ${summary}" | head -3
+      echo ""
+    fi
+  done
+
+  # ── 5. 变更文件 ──
+  echo ""
+  echo "## 5. 变更文件"
   if [ -n "$wt_path" ] && [ -d "$wt_path" ]; then
     local commit_count=$(cd "$wt_path" && git log --oneline "${trunk}..HEAD" 2>/dev/null | wc -l | tr -d ' ')
+    local change_stat=$(cd "$wt_path" && git diff --shortstat "${trunk}...HEAD" 2>/dev/null)
     echo ""
-    echo "#### 提交记录 (${commit_count} commits)"
-    cd "$wt_path" && git log --oneline "${trunk}..HEAD" 2>/dev/null | while read -r line; do
-      echo "  - ${line}"
-    done
-
-    # 2. 文件变更统计
+    echo "  ${commit_count} commits, ${change_stat}"
     echo ""
-    echo "#### 文件变更统计"
-    cd "$wt_path" && git diff --stat "${trunk}...HEAD" 2>/dev/null | while IFS= read -r line; do
-      echo "  ${line}"
-    done
-
-    # 3. 变更文件列表 (带相对路径链接)
-    echo ""
-    echo "#### 变更文件详情"
     cd "$wt_path" && git diff --name-status "${trunk}...HEAD" 2>/dev/null | while IFS=$'\t' read -r chg_status filepath; do
       local status_label=""
       case "$chg_status" in
         A*) status_label="新增" ;;
         M*) status_label="修改" ;;
         D*) status_label="删除" ;;
-        R*) status_label="重命名" ;;
         *)  status_label="$chg_status" ;;
       esac
       echo "  - [${status_label}] \`${filepath}\`"
     done
-
-    # 4. 关键函数变更 (提取新增/修改的函数名)
-    echo ""
-    echo "#### 关键变更内容"
-    cd "$wt_path" && git diff "${trunk}...HEAD" -- '*.sh' 2>/dev/null | grep -E '^\+ *[a-zA-Z_][a-zA-Z0-9_]*\(\)' | sed 's/^+/  新增函数:/' | sort -u
-    cd "$wt_path" && git diff "${trunk}...HEAD" -- '*.sh' 2>/dev/null | grep -E '^\+ *# ===.*ST-|^\+ *# Fix [0-9]' | sed 's/^+/  /' | head -20
   else
-    echo ""
-    echo "  (worktree 不可用, 无法获取 git diff)"
+    echo "  (worktree 不可用)"
   fi
 
-  # 5. 迭代产物文件
+  # ── 6. 可选操作 ──
   echo ""
-  echo "#### 迭代产物"
-  for i in $(seq 1 "$iter"); do
-    local rdir=$(report_dir "$task_id" "$i")
-    if [ -d "$rdir" ]; then
-      echo "  **Iteration ${i}:**"
-      for f in "$rdir"/*.md "$rdir"/*.json; do
-        [ -f "$f" ] && echo "    - \`${f}\`"
-      done
-    fi
-  done
-
-  # 6. 评估报告
-  echo ""
-  echo "#### 评估报告 (Iteration ${iter})"
-  local rdir=$(report_dir "$task_id" "$iter")
-  for role in code_reviewer qa pm designer; do
-    local report="${rdir}/${role}_report.json"
-    if [ -f "$report" ]; then
-      local score=$(jq -r '.average_score // "N/A"' "$report")
-      echo "  - ${role}: **${score}** → \`${report}\`"
-    fi
-  done
-
+  echo "## 6. 可选操作"
+  echo "  - \`/kanban decide $task_id --action approve_and_archive\`  合并到主干并归档"
+  echo "  - \`/kanban decide $task_id --action restart_from_plan\`    从 Plan 重新开始"
+  echo "  - \`/kanban decide $task_id --action restart_from_execute\` 从 Execute 重新开始"
+  echo "  - \`/kanban decide $task_id --action abort\`                终止任务"
   echo ""
 }
 

@@ -4,6 +4,7 @@ import { api } from './utils/api.js';
 import { KanbanBoard } from './components/KanbanBoard.js';
 import { ConfigViewer } from './components/ConfigViewer.js';
 import { DocReader } from './components/DocReader.js';
+import { useRealtime } from './composables/useRealtime.js';
 
 const app = createApp({
   setup() {
@@ -50,6 +51,14 @@ const app = createApp({
       { path: '/docs', label: 'Docs', icon: '\u{1F4C4}' },
     ];
 
+    const { connectionStatus, connect, fetchInitialData, tasks } = useRealtime();
+
+    // stats from useRealtime tasks
+    watch(tasks, (newTasks) => {
+      stats.value.completed = newTasks.filter(t => t.status === 'archived' || t.phase === 'archive').length;
+      stats.value.active = newTasks.filter(t => t.status !== 'archived' && t.phase !== 'archive').length;
+    }, { immediate: true });
+
     window.addEventListener('hashchange', () => {
       currentRoute.value = window.location.hash.slice(1) || '/board';
       closeSidebar();
@@ -69,16 +78,16 @@ const app = createApp({
     onMounted(async () => {
       initTheme();
       try {
-        const tasks = await api.getTasks();
-        stats.value.completed = tasks.filter(t => t.status === 'archived' || t.phase === 'archive').length;
-        stats.value.active = tasks.filter(t => t.status !== 'archived' && t.phase !== 'archive').length;
+        await fetchInitialData();
+        connect();
       } catch (e) { /* ignore */ }
     });
 
     return {
       currentRoute, currentComponent, navItems, stats, breadcrumbPage,
       isDark, toggleTheme,
-      sidebarOpen, toggleSidebar, closeSidebar
+      sidebarOpen, toggleSidebar, closeSidebar,
+      connectionStatus
     };
   },
   template: `
@@ -110,6 +119,9 @@ const app = createApp({
             </div>
           </div>
           <div class="top-actions">
+            <span class="connection-status" :class="connectionStatus">
+              {{ connectionStatus === 'connected' ? 'Live' : connectionStatus === 'error' ? 'Reconnecting...' : 'Offline' }}
+            </span>
             <button class="theme-toggle" @click="toggleTheme" :title="isDark ? 'Switch to light theme' : 'Switch to dark theme'" aria-label="Toggle theme">
               <svg v-if="isDark" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
               <svg v-else viewBox="0 0 24 24"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/></svg>

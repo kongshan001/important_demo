@@ -24,6 +24,7 @@ description: "多 Agent 看板编排系统 — 任务创建、FSM 工作流、�
 /kanban score <task_id>                         # 查看评分
 /kanban summary <task_id>                       # 迭代摘要
 /kanban feedback <task_id>                      # 分析归档 inbox 反馈
+/kanban dashboard [start|stop|status|restart]   # 启动/停止 Dashboard
 ```
 
 ## 环境设置
@@ -284,6 +285,17 @@ kanban_init_env
 6. 根据分类执行后续操作:
    - 需求类 → 追加到当前 iteration 的 `requirements.md` 末尾
    - 问题类 → 提示用户可运行 `/kanban run {task_id} --phase execute` 处理
+
+### `/kanban dashboard [start|stop|status|restart]`
+
+1. 解析子命令（默认 start）
+2. 执行 `kanban_dashboard "$action"`
+3. start: 启动 Dashboard 服务器并打开浏览器
+4. stop: 停止 Dashboard 服务器
+5. status: 显示 Dashboard 运行状态
+
+默认端口: 3000 (可在 config.json dashboard.port 中配置)
+Dashboard 路径: .kanban/dashboard/
 
 ---
 

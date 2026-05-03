@@ -1,6 +1,7 @@
 // dashboard/js/components/ConfigViewer.js
 import { ref, onMounted, computed } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
 import { api } from '../utils/api.js';
+import { useRealtime } from '../composables/useRealtime.js';
 
 function renderJSON(value, depth) {
   if (depth === undefined) depth = 0;
@@ -103,6 +104,7 @@ export const ConfigViewer = {
     };
 
     onMounted(async () => {
+      const { onConfigChanged } = useRealtime();
       try {
         const [configData, workflowData, tasksData] = await Promise.all([
           api.getConfig(),
@@ -116,6 +118,12 @@ export const ConfigViewer = {
         const archived = tasksData.filter(t => t.phase === 'archive').slice(0, 5);
         const details = await Promise.all(archived.map(t => api.getTask(t.id)));
         taskFiles.value = details.map(d => ({ id: d.id, data: d }));
+
+        // Register real-time config change listener
+        onConfigChanged((data) => {
+          if (data.file === 'config.json') config.value = data.data;
+          if (data.file === 'workflow.json') workflow.value = data.data;
+        });
       } catch (e) {
         console.error('Failed to load config data', e);
       } finally {

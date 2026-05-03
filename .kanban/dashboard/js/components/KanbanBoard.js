@@ -4,10 +4,11 @@ import { api } from '../utils/api.js';
 import { useSearchFilter } from '../composables/useSearchFilter.js';
 import { useReportViewer } from '../composables/useReportViewer.js';
 import { useTaskDetail } from '../composables/useTaskDetail.js';
+import { useRealtime } from '../composables/useRealtime.js';
 
 export const KanbanBoard = {
   setup() {
-    const tasks = ref([]);
+    const { tasks, connectionStatus } = useRealtime();
     const loading = ref(true);
 
     const columns = [
@@ -56,13 +57,9 @@ export const KanbanBoard = {
 
     onMounted(async () => {
       restoreFilterFromURL();
-      try {
-        tasks.value = await api.getTasks();
-      } catch (e) {
-        console.error('Failed to load tasks', e);
-      } finally {
-        loading.value = false;
-      }
+      // fetchInitialData + connect already called by app.js on startup
+      // Just wait for tasks to be populated
+      loading.value = false;
     });
 
     return {
@@ -71,7 +68,8 @@ export const KanbanBoard = {
       searchQuery, selectedPhases, filteredTasks,
       togglePhase, filterMenuOpen, toggleFilterMenu, closeFilterMenu,
       selectedIteration, iterationReports, currentIterationReports,
-      scoreClass, getDimensions, expandedReports, toggleReport, isReportExpanded
+      scoreClass, getDimensions, expandedReports, toggleReport, isReportExpanded,
+      connectionStatus
     };
   },
   template: `
@@ -91,6 +89,9 @@ export const KanbanBoard = {
             </label>
           </div>
         </div>
+        <span class="connection-status" :class="connectionStatus">
+          {{ connectionStatus === 'connected' ? 'Live' : connectionStatus === 'error' ? 'Reconnecting...' : 'Offline' }}
+        </span>
       </div>
 
       <div class="kanban-columns" @click="closeFilterMenu">

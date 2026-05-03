@@ -906,3 +906,47 @@ body {
     min-width: 120px;
   }
 }
+
+/* --- Connection Status Indicator --- */
+.connection-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 10px;
+  font-weight: 500;
+  user-select: none;
+}
+.connection-status::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.connection-status.connected {
+  color: var(--success, #40a02b);
+}
+.connection-status.connected::before {
+  background: var(--success, #40a02b);
+}
+.connection-status.error,
+.connection-status.connecting {
+  color: var(--warning, #df8e1d);
+  animation: pulse-status 1.5s ease-in-out infinite;
+}
+.connection-status.error::before,
+.connection-status.connecting::before {
+  background: var(--warning, #df8e1d);
+}
+.connection-status.disconnected {
+  color: var(--danger, #d20f39);
+}
+.connection-status.disconnected::before {
+  background: var(--danger, #d20f39);
+}
+@keyframes pulse-status {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}

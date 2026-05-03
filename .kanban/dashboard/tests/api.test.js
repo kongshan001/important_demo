@@ -51,6 +51,27 @@ function get(urlPath) {
 
 // ---------- setup / teardown ----------
 
+function waitForPort(port, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    function tryConnect() {
+      const req = http.request(`http://localhost:${port}/api/config`, { method: 'GET' }, (res) => {
+        res.resume(); // drain the response
+        resolve();
+      });
+      req.on('error', () => {
+        if (Date.now() - start > timeoutMs) {
+          reject(new Error(`Server did not start within ${timeoutMs}ms`));
+        } else {
+          setTimeout(tryConnect, 200);
+        }
+      });
+      req.end();
+    }
+    tryConnect();
+  });
+}
+
 async function startServer() {
   return new Promise((resolve, reject) => {
     serverProcess = spawn('node', ['server.js'], {
@@ -58,29 +79,13 @@ async function startServer() {
       env: { ...process.env, PORT: String(PORT) },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
-    let resolved = false;
 
-    function tryReady() {
-      if (resolved) return;
-      resolved = true;
-      // Extra pause to let Express bind the port
-      setTimeout(resolve, 500);
-    }
-
-    serverProcess.stdout.on('data', (data) => {
-      if (!resolved) tryReady();
-    });
-    serverProcess.stderr.on('data', (data) => {
-      if (!resolved) tryReady();
-    });
     serverProcess.on('error', (err) => {
-      if (!resolved) { resolved = true; reject(err); }
+      reject(err);
     });
 
-    // Fallback: wait 3 seconds for server to come up
-    setTimeout(() => {
-      if (!resolved) tryReady();
-    }, 3000);
+    // Wait until the server actually accepts connections
+    waitForPort(PORT, 10000).then(resolve, reject);
   });
 }
 
@@ -130,8 +135,8 @@ async function testDeepPathTraversalBlocked() {
 async function testPathTraversalCodeLevelCheck() {
   console.log('\n--- testPathTraversalCodeLevelCheck ---');
   // Verify the server-side path traversal protection logic works correctly
-  const path = require('path');
-  const PROJECT_ROOT = path.resolve(path.join(__dirname, '..'), '..');
+  // tests/ is at .kanban/dashboard/tests/; PROJECT_ROOT is 3 levels up (the repo root)
+  const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..');
   const docsDir = path.resolve(PROJECT_ROOT, 'docs');
 
   // Simulate what the server does for a traversal attempt

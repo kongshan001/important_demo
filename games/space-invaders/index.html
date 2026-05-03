@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Space Invaders</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-container">
+    <div id="info-bar">
+      <div class="info-item">
+        <span class="label">SCORE</span>
+        <span id="score-value" class="value">0</span>
+      </div>
+      <div class="info-item">
+        <span class="label">HIGH SCORE</span>
+        <span id="high-score-value" class="value">0</span>
+      </div>
+      <div class="info-item">
+        <span class="label">LEVEL</span>
+        <span id="level-value" class="value">1</span>
+      </div>
+      <div class="info-item">
+        <span class="label">LIVES</span>
+        <span id="lives-value" class="value">3</span>
+      </div>
+    </div>
+    <canvas id="game-canvas"></canvas>
+    <div id="controls-hint">
+      <span>Arrow Keys / A,D : Move</span>
+      <span>Space / Up : Shoot</span>
+      <span>P : Pause</span>
+      <span>Enter / Space : Start</span>
+    </div>
+  </div>
+  <div id="touch-controls">
+    <button class="touch-btn" id="btn-left" aria-label="Move Left">&larr;</button>
+    <button class="touch-btn" id="btn-shoot" aria-label="Shoot">&uarr;</button>
+    <button class="touch-btn" id="btn-right" aria-label="Move Right">&rarr;</button>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

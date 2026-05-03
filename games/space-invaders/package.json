@@ -1,0 +1,14 @@
+{
+  "name": "space-invaders",
+  "version": "1.0.0",
+  "description": "Classic Space Invaders game implemented with Canvas and ES Modules",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^3.2.4",
+    "vitest": "^3.1.1"
+  }
+}

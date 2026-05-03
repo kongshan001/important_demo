@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mahjong Link</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+    <div id="side-panel">
+      <h1 id="game-title">Mahjong Link</h1>
+      <div id="info-panel">
+        <div class="info-row">
+          <span class="label">Level</span>
+          <span id="level-display" class="value">1</span>
+        </div>
+        <div class="info-row">
+          <span class="label">Score</span>
+          <span id="score-display" class="value">0</span>
+        </div>
+        <div class="info-row">
+          <span class="label">Time</span>
+          <span id="timer-display" class="value">180</span>
+        </div>
+        <div class="info-row">
+          <span class="label">Combo</span>
+          <span id="combo-display" class="value">0</span>
+        </div>
+      </div>
+      <div id="button-group">
+        <button id="btn-hint" class="game-btn">Hint (H)</button>
+        <button id="btn-shuffle" class="game-btn">Shuffle (S)</button>
+        <button id="btn-pause" class="game-btn">Pause (P)</button>
+        <button id="btn-reset" class="game-btn">Reset (R)</button>
+      </div>
+      <div id="counters">
+        <span id="hints-left">Hints: 3</span>
+        <span id="shuffles-left">Shuffles: 2</span>
+      </div>
+      <div id="controls-help">
+        <p>H - Hint | S - Shuffle</p>
+        <p>P - Pause | R - Reset</p>
+        <p>Enter - Start / Confirm</p>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

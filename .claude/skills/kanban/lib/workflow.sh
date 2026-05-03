@@ -104,14 +104,19 @@ workflow_complete_phase() {
     # ST-014: Plan 质量门禁检查
     local quality_gate_enabled=$(jq -r '.phases[] | select(.id=="plan") | .quality_gate.enabled // false' "$KANBAN_DIR/workflow.json" 2>/dev/null || echo "false")
     if [ "$quality_gate_enabled" = "true" ]; then
-      local quality_result
-      quality_result=$(guard_check_plan_quality "$task_id" "$rdir" 2>/dev/null)
+      # guard_check_plan_quality writes JSON to $rdir/.plan_quality.json
+      guard_check_plan_quality "$task_id" "$rdir" 2>/dev/null
       local quality_exit=$?
+      local quality_json_file="$rdir/.plan_quality.json"
 
-      if [ $quality_exit -ne 0 ]; then
-        # 质量不达标 -- 记录评分到 task JSON
-        local quality_score=$(echo "$quality_result" | jq -r '.total_score // 0' 2>/dev/null)
-        local quality_issues=$(echo "$quality_result" | jq -c '.issues // []' 2>/dev/null)
+      if [ $quality_exit -ne 0 ] || [ ! -f "$quality_json_file" ]; then
+        # 质量不达标 -- 从 JSON 文件读取结果
+        local quality_score=0
+        local quality_issues='[]'
+        if [ -f "$quality_json_file" ]; then
+          quality_score=$(jq -r '.total_score // 0' "$quality_json_file" 2>/dev/null)
+          quality_issues=$(jq -c '.issues // []' "$quality_json_file" 2>/dev/null)
+        fi
 
         # 获取当前已尝试的轮次
         local plan_retries=$(jq -r '.plan_quality.retries // 0' "$tf")
@@ -135,8 +140,8 @@ workflow_complete_phase() {
           echo "PLAN_QUALITY_FAIL: score=$quality_score (round $((plan_retries + 1))/$max_rounds)"
         fi
       else
-        # 质量通过 -- 记录到 task JSON
-        local quality_score=$(echo "$quality_result" | jq -r '.total_score // 0' 2>/dev/null)
+        # 质量通过 -- 从 JSON 文件读取结果
+        local quality_score=$(jq -r '.total_score // 0' "$quality_json_file" 2>/dev/null)
         _atomic_jq_write "$tf" --argjson score "$quality_score" \
           '.plan_quality = {last_score: $score, retries: (.plan_quality.retries // 0), pass: true}'
         echo "PLAN_QUALITY_PASS: score=$quality_score"

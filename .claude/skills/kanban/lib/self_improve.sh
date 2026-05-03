@@ -198,5 +198,17 @@ framework_self_assess() {
     kanban_knowledge_add "framework_assessment" "Task $task_id: $improvement_count framework improvement points identified" "$task_id" 2>/dev/null || true
   fi
 
+  # Fix 6: FR-203 -- 当发现改进点时，自动创建 P1 优先级的框架改进任务
+  if [ "$improvement_count" -gt 0 ] && type kanban_create_task >/dev/null 2>&1; then
+    # 将改进点摘要作为任务描述
+    local improvement_summary=$(echo "$improvements" | jq -r '.[]' | head -5 | tr '\n' '; ')
+    local create_output
+    create_output=$(kanban_create_task "Framework improvement from $task_id" "$improvement_summary" 2>&1) || true
+    if echo "$create_output" | grep -q "Created TASK-"; then
+      local new_task_id=$(echo "$create_output" | grep -o 'TASK-[0-9]*' | head -1)
+      echo "Created improvement task: $new_task_id"
+    fi
+  fi
+
   return 0
 }

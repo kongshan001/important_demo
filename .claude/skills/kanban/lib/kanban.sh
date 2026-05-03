@@ -595,21 +595,25 @@ kanban_archive_task() {
 
     # ST-010: 兜底 commit -- 当 worktree 不存在时，检查主目录是否有未提交的变更
     # 场景: worktree 隔离失败，代码变更可能留在主工作目录
-    local main_changes
-    main_changes=$(git status --porcelain 2>/dev/null | head -20)
-    if [ -n "$main_changes" ]; then
-      echo "INFO: uncommitted changes found in main working directory, creating fixup commit"
-      local output_dir=$(jq -r '.output_dir // "src"' "$KANBAN_DIR/config.json")
-      # Stage only the output_dir and framework files (not .kanban runtime data)
-      git add "$output_dir/" ".claude/" ".kanban/config.json" ".kanban/workflow.json" 2>/dev/null || true
-      git commit -m "fixup: ${task_id} changes (worktree unavailable)" 2>/dev/null || true
-      echo "INFO: fixup commit created for ${task_id}"
-      # Record to task history
-      local now_hist=$(date -u +%FT%TZ)
-      local tmp_hist=$(mktemp)
-      jq --arg now "$now_hist" \
-        '.history += [{"event":"fixup_commit", "phase":"archive", "reason":"worktree_unavailable", "timestamp":$now}]' \
-        "$tf" > "$tmp_hist" && mv "$tmp_hist" "$tf"
+    # Fix 8: 只在 worktree.path 非空（说明之前确实有 worktree）时才执行兜底 commit
+    # 如果 worktree.path 本来就是空的，说明任务从未使用 worktree，不需要 fixup
+    if [ -n "$wt_path" ]; then
+      local main_changes
+      main_changes=$(git status --porcelain 2>/dev/null | head -20)
+      if [ -n "$main_changes" ]; then
+        echo "INFO: uncommitted changes found in main working directory, creating fixup commit"
+        local output_dir=$(jq -r '.output_dir // "src"' "$KANBAN_DIR/config.json")
+        # Stage only the output_dir and framework files (not .kanban runtime data)
+        git add "$output_dir/" ".claude/" ".kanban/config.json" ".kanban/workflow.json" 2>/dev/null || true
+        git commit -m "fixup: ${task_id} changes (worktree unavailable)" 2>/dev/null || true
+        echo "INFO: fixup commit created for ${task_id}"
+        # Record to task history
+        local now_hist=$(date -u +%FT%TZ)
+        local tmp_hist=$(mktemp)
+        jq --arg now "$now_hist" \
+          '.history += [{"event":"fixup_commit", "phase":"archive", "reason":"worktree_unavailable", "timestamp":$now}]' \
+          "$tf" > "$tmp_hist" && mv "$tmp_hist" "$tf"
+      fi
     fi
 
     # 确保清空残留的 worktree 字段

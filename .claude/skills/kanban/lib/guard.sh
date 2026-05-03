@@ -22,10 +22,10 @@ guard_check_transition() {
     plan)         [ "$to" = "execute" ] && return 0 ;;
     execute)      [ "$to" = "evaluate" ] && return 0 ;;
     evaluate)
-      # 新配置: evaluate -> retrospective
-      # 旧配置(无 retrospective): evaluate -> user_decision 保持兼容
+      # Fix 4: evaluate can go to plan/execute (self-iteration) or retrospective/user_decision
+      # but NOT directly to archive -- that would bypass user_decision (IR-11)
       case "$to" in
-        plan|execute|archive) return 0 ;;
+        plan|execute) return 0 ;;
         retrospective) [ "$has_retrospective" = "true" ] && return 0 ;;
         user_decision) [ "$has_retrospective" = "false" ] && return 0 ;;
       esac
@@ -300,8 +300,19 @@ guard_check_plan_quality() {
     fi
   fi
 
-  # === 计算总分 ===
-  local total_score=$(echo "scale=2; ($req_score + $tech_score + $decomp_score + $ac_score) / 4" | bc 2>/dev/null || echo "0")
+  # === 计算总分 (Fix 2: 使用 workflow.json 中的加权评分) ===
+  local total_score
+  if [ -f "$KANBAN_DIR/workflow.json" ]; then
+    # 读取各维度权重
+    local w_req=$(jq -r '.phases[] | select(.id=="plan") | .quality_gate.dimensions[] | select(.id=="requirement_clarity") | .weight // 0.25' "$KANBAN_DIR/workflow.json" 2>/dev/null || echo "0.25")
+    local w_tech=$(jq -r '.phases[] | select(.id=="plan") | .quality_gate.dimensions[] | select(.id=="technical_feasibility") | .weight // 0.25' "$KANBAN_DIR/workflow.json" 2>/dev/null || echo "0.25")
+    local w_decomp=$(jq -r '.phases[] | select(.id=="plan") | .quality_gate.dimensions[] | select(.id=="task_decomposition") | .weight // 0.25' "$KANBAN_DIR/workflow.json" 2>/dev/null || echo "0.25")
+    local w_ac=$(jq -r '.phases[] | select(.id=="plan") | .quality_gate.dimensions[] | select(.id=="acceptance_criteria") | .weight // 0.25' "$KANBAN_DIR/workflow.json" 2>/dev/null || echo "0.25")
+    total_score=$(echo "scale=2; ($req_score * $w_req) + ($tech_score * $w_tech) + ($decomp_score * $w_decomp) + ($ac_score * $w_ac)" | bc 2>/dev/null || echo "0")
+  else
+    # Fallback: simple average when no workflow.json
+    total_score=$(echo "scale=2; ($req_score + $tech_score + $decomp_score + $ac_score) / 4" | bc 2>/dev/null || echo "0")
+  fi
 
   # 获取 pass_threshold
   local threshold=$(jq -r '.phases[] | select(.id=="plan") | .quality_gate.pass_threshold // 9.0' "$KANBAN_DIR/workflow.json" 2>/dev/null || echo "9.0")
@@ -310,7 +321,9 @@ guard_check_plan_quality() {
     is_pass="false"
   fi
 
-  # 输出 JSON 报告
+  # Fix 3: Write JSON result to file instead of stdout for clean function contract
+  # stdout outputs human-readable summary only
+  local json_file="$rdir/.plan_quality.json"
   jq -n \
     --argjson pass "$is_pass" \
     --argjson total "$total_score" \
@@ -331,7 +344,10 @@ guard_check_plan_quality() {
         acceptance_criteria: $ac_s
       },
       issues: $issues
-    }'
+    }' > "$json_file"
+
+  # Human-readable summary to stdout
+  echo "Plan quality: score=${total_score}, threshold=${threshold}, pass=${is_pass}"
 
   if [ "$is_pass" = "true" ]; then
     return 0

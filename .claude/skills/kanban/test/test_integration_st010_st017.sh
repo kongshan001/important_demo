@@ -316,13 +316,12 @@ cat > "$_TEST_KANBAN_DIR/tasks/TASK-400/iteration-1/task_breakdown.json" << 'BKE
 BKEOF
 
 # Write quality result to temp file to avoid stdout mixing
-local_tmp=$(mktemp)
-guard_check_plan_quality "TASK-400" "$_TEST_KANBAN_DIR/tasks/TASK-400/iteration-1" > "$local_tmp" 2>/dev/null || true
-pass_val=$(jq -r '.pass' "$local_tmp" 2>/dev/null || echo "error")
+guard_check_plan_quality "TASK-400" "$_TEST_KANBAN_DIR/tasks/TASK-400/iteration-1" 2>/dev/null || true
+local_json_file="$_TEST_KANBAN_DIR/tasks/TASK-400/iteration-1/.plan_quality.json"
+pass_val=$(jq -r '.pass' "$local_json_file" 2>/dev/null || echo "error")
 assert_eq "ST-013: high quality plan passes" "true" "$pass_val"
-total_score=$(jq -r '.total_score' "$local_tmp" 2>/dev/null || echo "0")
+total_score=$(jq -r '.total_score' "$local_json_file" 2>/dev/null || echo "0")
 echo "  Plan quality score: $total_score"
-rm -f "$local_tmp"
 
 echo "--- ST-013.2: Low quality plan fails ---"
 create_new_task "TASK-401" "Bad plan test"
@@ -336,14 +335,13 @@ cat > "$_TEST_KANBAN_DIR/tasks/TASK-401/iteration-1/task_breakdown.json" << 'BKE
 { "task_id": "TASK-401", "subtasks": [] }
 BKEOF
 
-local_tmp=$(mktemp)
-guard_check_plan_quality "TASK-401" "$_TEST_KANBAN_DIR/tasks/TASK-401/iteration-1" > "$local_tmp" 2>/dev/null || true
-pass_val=$(jq -r '.pass' "$local_tmp" 2>/dev/null || echo "error")
+local_json_file="$_TEST_KANBAN_DIR/tasks/TASK-401/iteration-1/.plan_quality.json"
+guard_check_plan_quality "TASK-401" "$_TEST_KANBAN_DIR/tasks/TASK-401/iteration-1" 2>/dev/null || true
+pass_val=$(jq -r '.pass' "$local_json_file" 2>/dev/null || echo "error")
 assert_eq "ST-013: low quality plan fails" "false" "$pass_val"
-total_score=$(jq -r '.total_score' "$local_tmp" 2>/dev/null || echo "0")
+total_score=$(jq -r '.total_score' "$local_json_file" 2>/dev/null || echo "0")
 echo "  Plan quality score: $total_score"
-assert_file_exists "ST-013: issues reported for bad plan" "$local_tmp"
-rm -f "$local_tmp"
+assert_file_exists "ST-013: issues reported for bad plan" "$local_json_file"
 
 # ============================================================
 echo ""

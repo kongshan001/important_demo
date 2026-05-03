@@ -134,7 +134,6 @@ wait_for_task_completion() {
       local s=$(jq -r '.status' "$tf")
       case "$s" in executing|evaluating|planning) all_idle=false; break ;; esac
     done
-    $all_idle || break_check=true
     # 旧格式兼容
     if [ "$all_idle" = "true" ]; then
       for f in "$KANBAN_DIR"/tasks/TASK-*.json; do

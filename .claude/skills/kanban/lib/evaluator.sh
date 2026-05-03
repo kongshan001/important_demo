@@ -6,7 +6,15 @@
 setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
 
 KANBAN_DIR=".kanban"
-SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Fix 1: Use BASH_SOURCE[0] for reliable SKILL_DIR derivation (matches kanban.sh pattern)
+# Falls back to $0 only if BASH_SOURCE is unavailable (e.g., non-bash shells)
+if [ -n "${BASH_SOURCE[0]:-}" ]; then
+  SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+elif [ -n "${0:-}" ] && [ "${0:-}" != "$BASH" ] && [ "${0:-}" != "-bash" ]; then
+  SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+else
+  SKILL_DIR="${SKILL_DIR:-.claude/skills/kanban}"
+fi
 
 # 评估入口: 为每个角色准备调度上下文
 evaluator_prepare_all() {
@@ -110,7 +118,9 @@ evaluator_record_score() {
 
   [ ! -f "$report_file" ] && { echo "ERROR: report not found: $report_file"; return 1; }
 
-  local score=$(jq -r '.score // 0' "$report_file")
+  # Fix 7: Read .average_score from report (evaluation reports use average_score),
+  # fallback to .score for backward compatibility
+  local score=$(jq -r '.average_score // .score // 0' "$report_file")
   local threshold=$(jq -r '.phases[2].pass_threshold // 9.0' "$KANBAN_DIR/workflow.json")
   local passed="false"
   [ "$(echo "$score >= $threshold" | bc 2>/dev/null || echo 0)" = "1" ] && passed="true"

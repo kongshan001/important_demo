@@ -2,29 +2,65 @@
 import { ref, onMounted, computed } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
 import { api } from '../utils/api.js';
 
-function syntaxHighlight(json) {
-  if (typeof json !== 'string') {
-    json = JSON.stringify(json, null, 2);
+function renderJSON(value, depth) {
+  if (depth === undefined) depth = 0;
+
+  if (value === null) {
+    return '<span class="json-null">null</span>';
   }
-  json = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return json.replace(
-    /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
-    (match) => {
-      let cls = 'json-number';
-      if (/^"/.test(match)) {
-        if (/:$/.test(match)) {
-          cls = 'json-key';
-        } else {
-          cls = 'json-string';
-        }
-      } else if (/true|false/.test(match)) {
-        cls = 'json-bool';
-      } else if (/null/.test(match)) {
-        cls = 'json-null';
-      }
-      return '<span class="' + cls + '">' + match + '</span>';
+  if (typeof value === 'boolean') {
+    return '<span class="json-bool">' + value + '</span>';
+  }
+  if (typeof value === 'number') {
+    return '<span class="json-number">' + value + '</span>';
+  }
+  if (typeof value === 'string') {
+    const escaped = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return '<span class="json-string">"' + escaped + '"</span>';
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return '<span class="json-bracket">[]</span>';
     }
-  );
+    const items = value.map((item, i) => {
+      const comma = i < value.length - 1 ? ',' : '';
+      return '<div style="padding-left:' + ((depth + 1) * 16) + 'px">' + renderJSON(item, depth + 1) + comma + '</div>';
+    });
+    return '<span class="json-collapsible" data-collapsible="true">' +
+      '<span class="json-toggle"></span>' +
+      '<span class="json-bracket">[</span>' +
+      '<span class="json-summary"> ' + value.length + ' items </span>' +
+      '<span class="json-children">' + items.join('') + '</span>' +
+      '<div style="padding-left:' + (depth * 16) + 'px"><span class="json-bracket">]</span></div>' +
+      '</span>';
+  }
+
+  if (typeof value === 'object') {
+    const keys = Object.keys(value);
+    if (keys.length === 0) {
+      return '<span class="json-bracket">{}</span>';
+    }
+    const items = keys.map((key, i) => {
+      const comma = i < keys.length - 1 ? ',' : '';
+      const escapedKey = key.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return '<div style="padding-left:' + ((depth + 1) * 16) + 'px">' +
+        '<span class="json-key">"' + escapedKey + '"</span>: ' +
+        renderJSON(value[key], depth + 1) + comma +
+        '</div>';
+    });
+    return '<span class="json-collapsible" data-collapsible="true">' +
+      '<span class="json-toggle"></span>' +
+      '<span class="json-bracket">{</span>' +
+      '<span class="json-summary"> ' + keys.length + ' keys </span>' +
+      '<span class="json-children">' + items.join('') + '</span>' +
+      '<div style="padding-left:' + (depth * 16) + 'px"><span class="json-bracket">}</span></div>' +
+      '</span>';
+  }
+
+  // Fallback
+  const escaped = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return escaped;
 }
 
 export const ConfigViewer = {
@@ -43,7 +79,7 @@ export const ConfigViewer = {
     });
 
     const highlightedJSON = computed(() => {
-      return currentData.value ? syntaxHighlight(currentData.value) : '';
+      return currentData.value ? renderJSON(currentData.value, 0) : '';
     });
 
     const tabs = computed(() => {
@@ -57,6 +93,15 @@ export const ConfigViewer = {
       return base;
     });
 
+    // Event delegation for collapsible toggle
+    const handleJSONClick = (e) => {
+      const collapsible = e.target.closest('.json-collapsible');
+      if (collapsible) {
+        e.stopPropagation();
+        collapsible.classList.toggle('json-collapsed');
+      }
+    };
+
     onMounted(async () => {
       try {
         const [configData, workflowData, tasksData] = await Promise.all([
@@ -67,7 +112,7 @@ export const ConfigViewer = {
         config.value = configData;
         workflow.value = workflowData;
 
-        // 只加载已归档（已完成）的任务 JSON
+        // Only load archived (completed) task JSONs
         const archived = tasksData.filter(t => t.phase === 'archive').slice(0, 5);
         const details = await Promise.all(archived.map(t => api.getTask(t.id)));
         taskFiles.value = details.map(d => ({ id: d.id, data: d }));
@@ -78,7 +123,7 @@ export const ConfigViewer = {
       }
     });
 
-    return { loading, selectedTab, tabs, highlightedJSON };
+    return { loading, selectedTab, tabs, highlightedJSON, handleJSONClick };
   },
   template: `
     <div v-if="loading" class="loading">Loading config...</div>
@@ -90,7 +135,7 @@ export const ConfigViewer = {
           {{ tab.label }}
         </button>
       </div>
-      <div class="json-viewer" v-html="highlightedJSON"></div>
+      <div class="json-viewer" v-html="highlightedJSON" @click="handleJSONClick"></div>
     </div>
   `
 };

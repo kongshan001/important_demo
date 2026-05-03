@@ -1,6 +1,8 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { marked } = require('marked');
+const DOMPurify = require('isomorphic-dompurify');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -15,7 +17,7 @@ app.get('/api/config', (req, res) => {
     const data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
     res.json(data);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to read config.json', detail: err.message });
+    res.status(500).json({ error: 'Failed to read config.json' });
   }
 });
 
@@ -26,7 +28,7 @@ app.get('/api/workflow', (req, res) => {
     const data = JSON.parse(fs.readFileSync(workflowPath, 'utf-8'));
     res.json(data);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to read workflow.json', detail: err.message });
+    res.status(500).json({ error: 'Failed to read workflow.json' });
   }
 });
 
@@ -55,7 +57,7 @@ app.get('/api/tasks', (req, res) => {
     });
     res.json(tasks);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to read tasks', detail: err.message });
+    res.status(500).json({ error: 'Failed to read tasks' });
   }
 });
 
@@ -84,12 +86,16 @@ app.get('/api/tasks/:id', (req, res) => {
 
     res.json({ ...data, reports });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to read task', detail: err.message });
+    res.status(500).json({ error: 'Failed to read task' });
   }
 });
 
 // --- API: 列出 docs 目录下所有 MD 文件 ---
 app.get('/api/docs', (req, res) => {
+  // Reject trailing slash to avoid ambiguity with /api/docs/*
+  if (req.originalUrl.endsWith('/')) {
+    return res.status(400).json({ error: 'Document path is required and must not end with a slash' });
+  }
   try {
     const docsDir = path.join(PROJECT_ROOT, 'docs');
     if (!fs.existsSync(docsDir)) {
@@ -111,23 +117,36 @@ app.get('/api/docs', (req, res) => {
     walkDir(docsDir, '');
     res.json(files);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to list docs', detail: err.message });
+    res.status(500).json({ error: 'Failed to list docs' });
   }
 });
 
 // --- API: 读取并渲染 MD 文件 ---
 app.get('/api/docs/*', (req, res) => {
   try {
-    const { marked } = require('marked');
-    const docPath = path.join(PROJECT_ROOT, 'docs', req.params[0]);
-    if (!fs.existsSync(docPath)) {
+    // Reject empty or trailing-slash paths to prevent EISDIR errors
+    const docPath = req.params[0];
+    if (!docPath || docPath.endsWith('/')) {
+      return res.status(400).json({ error: 'Document path is required and must not end with a slash' });
+    }
+
+    const docsDir = path.resolve(PROJECT_ROOT, 'docs');
+    const resolvedPath = path.resolve(docsDir, docPath);
+
+    // Path traversal protection: ensure resolved path is within docs directory
+    if (resolvedPath !== docsDir && !resolvedPath.startsWith(docsDir + path.sep)) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    if (!fs.existsSync(resolvedPath)) {
       return res.status(404).json({ error: 'Document not found' });
     }
-    const raw = fs.readFileSync(docPath, 'utf-8');
-    const html = marked(raw);
-    res.json({ path: req.params[0], html, raw });
+    const raw = fs.readFileSync(resolvedPath, 'utf-8');
+    const htmlRaw = marked(raw);
+    const html = DOMPurify.sanitize(htmlRaw, { FORBID_TAGS: ['form', 'input', 'button', 'select', 'textarea'] });
+    res.json({ path: docPath, html, raw });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to read document', detail: err.message });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 

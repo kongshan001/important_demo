@@ -115,6 +115,7 @@ kanban_create_task() {
     }' > "$KANBAN_DIR/tasks/${task_id}.json"
 
   _update_index
+  kanban_create_inbox "$task_id" "$title"
   echo "Created $task_id: $title"
   echo "  Branch: $branch"
   echo "  Status: pending"
@@ -386,6 +387,82 @@ kanban_update_subtask() {
     "$task_file" > "$tmp" && mv "$tmp" "$task_file"
 
   echo "Subtask $subtask_id -> $subtask_status"
+}
+
+# === Inbox 反馈管理 ===
+
+# 创建任务的 inbox.md
+# 用法: kanban_create_inbox TASK-001
+kanban_create_inbox() {
+  local task_id="$1"
+  local title="$2"
+  local inbox_file="$KANBAN_DIR/reports/${task_id}/inbox.md"
+
+  [ -f "$inbox_file" ] && return 0
+
+  mkdir -p "$KANBAN_DIR/reports/${task_id}"
+  cat > "$inbox_file" << INBOXEOF
+# ${task_id} Inbox
+
+> 在下方「待处理」区域添加反馈，每条以 \`- [ ]\` 开头。
+> 运行 \`/kanban feedback ${task_id}\` 分析归档。
+
+## 待处理
+
+## 已归档
+
+INBOXEOF
+
+  echo "Created inbox: $inbox_file"
+}
+
+# 读取 inbox.md 中的待处理反馈条目
+# 输出每行一条反馈（去掉 "- [ ] " 前缀）
+kanban_read_pending_feedback() {
+  local task_id="$1"
+  local inbox_file="$KANBAN_DIR/reports/${task_id}/inbox.md"
+
+  [ ! -f "$inbox_file" ] && { echo "ERROR: inbox not found for $task_id"; return 1; }
+
+  # 提取 "## 待处理" 和 "## 已归档" 之间的 "- [ ] " 行
+  sed -n '/^## 待处理/,/^## 已归档/{ /^- \[ \]/p; }' "$inbox_file" \
+    | sed 's/^- \[ \] //'
+}
+
+# 将一条反馈归档到 inbox.md 的已归档区
+# 用法: kanban_write_archived_feedback TASK-001 "反馈内容" "需求" "已追加到 requirements.md"
+kanban_write_archived_feedback() {
+  local task_id="$1"
+  local feedback="$2"
+  local category="$3"
+  local action="$4"
+  local inbox_file="$KANBAN_DIR/reports/${task_id}/inbox.md"
+
+  local now=$(date +%Y-%m-%d)
+
+  # 在 "## 已归档" 后追加归档记录
+  local tmp=$(mktemp)
+  awk -v fb="$feedback" -v cat="$category" -v act="$action" -v dt="$now" '
+    /^## 已归档/ {
+      print
+      print ""
+      print "**反馈**: " fb
+      print "**分类**: " cat
+      print "**处理**: " act
+      print ""
+      next
+    }
+    { print }
+  ' "$inbox_file" > "$tmp" && mv "$tmp" "$inbox_file"
+
+  # 从待处理区删除该条
+  local tmp2=$(mktemp)
+  awk -v fb="$feedback" '
+    /^## 待处理/,/^## 已归档/ {
+      if ($0 == "- [ ] " fb) next
+    }
+    { print }
+  ' "$inbox_file" > "$tmp2" && mv "$tmp2" "$inbox_file"
 }
 
 # === 内部函数 ===

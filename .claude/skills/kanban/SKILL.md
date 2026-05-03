@@ -23,6 +23,7 @@ description: "多 Agent 看板编排系统 — 任务创建、FSM 工作流、�
 /kanban evolve-skills [--confirm]               # Skills 演化
 /kanban score <task_id>                         # 查看评分
 /kanban summary <task_id>                       # 迭代摘要
+/kanban feedback <task_id>                      # 分析归档 inbox 反馈
 ```
 
 ## 环境设置
@@ -255,6 +256,35 @@ kanban_init_env
 
 1. `self_improve_evolve_skills "$task_id" "$mode"`
 
+### `/kanban feedback <task_id>`
+
+分析归档 inbox 中的用户反馈。
+
+1. `kanban_read_pending_feedback "$task_id"` — 读取待处理反馈
+2. 如果无待处理项，提示 "无待处理反馈" 并退出
+3. 启动 **planner Agent** 分析每条反馈:
+   ```
+   Agent(subagent_type="planner", mode="bypassPermissions")
+   prompt: 你是反馈分析 Agent。任务信息:
+   - task_id: {task_id}
+   - title: {title}
+   - feedbacks: {待处理反馈列表}
+
+   请分析每条反馈:
+   1. 分类为: 需求 / 问题 / 优化建议 / 其他
+   2. 给出处理建议:
+      - 需求 → 追加到 requirements.md 的功能需求
+      - 问题 → 作为新 subtask 加入 task_breakdown.json
+      - 优化建议 → 记录到 execution_decisions.md
+      - 其他 → 仅归档记录
+   3. 输出 JSON 格式的分析结果到 .kanban/reports/{task_id}/feedback_analysis.json
+   ```
+4. 展示分析结果，等待用户确认
+5. 确认后对每条反馈调用 `kanban_write_archived_feedback` 归档
+6. 根据分类执行后续操作:
+   - 需求类 → 追加到当前 iteration 的 `requirements.md` 末尾
+   - 问题类 → 提示用户可运行 `/kanban run {task_id} --phase execute` 处理
+
 ---
 
 ## Agent 调度规范
@@ -377,6 +407,7 @@ Agent(
 ├── index.json                     # 看板索引
 ├── tasks/TASK-NNN.json            # 任务状态
 ├── reports/TASK-NNN/
+│   ├── inbox.md                   # 用户反馈入口
 │   └── iteration-N/
 │       ├── requirements.md        # Plan 产物
 │       ├── task_breakdown.json    # Plan 产物

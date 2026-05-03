@@ -1,0 +1,140 @@
+{
+  "scores": {
+    "problem_identification": {
+      "score": 6.5,
+      "findings": [
+        "已正确识别 worktree_merge 合并后未清空 task JSON 中 worktree.path 的问题 — TASK-015 归档 JSON 证实了这一点，其 worktree.path 残留了 '/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-015-迁移dashboard到kanban生态'，但该目录已不存在（git worktree list 仅显示主 worktree）",
+        "已正确识别 hot iteration 时 executor 可能在主目录工作的问题 — workflow_start_iteration 在 type=hot 时仅设置 next_phase='execute' 但不调用 worktree_create，而 SKILL.md Phase 2 Execute 第1步的 worktree_create 调用仅在初次进入时生效",
+        "遗漏了 TASK-013 归档 JSON 中 worktree.path 仍然残留的问题 — 该任务的 worktree.path 为 '/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-013-迭代优化dashboard可视化'，目录同样不存在，说明这是一个系统性问题而非偶发问题",
+        "遗漏了 TASK-015 的 execute 阶段 history 中 status='entered' 但缺少 'completed' 状态 — 这意味着 execute 阶段从未被标记为完成，但流程仍然继续进入了 evaluate。这暴露了 workflow_complete_phase 缺少对前置阶段完成状态的强制校验",
+        "遗漏了 worktree_cleanup 未清空 task JSON 中 worktree.path 和 worktree.branch 的问题 — cleanup 函数仅删除目录和分支，但不更新 task JSON，导致归档后的 JSON 中仍保留无效引用",
+        "遗漏了 guard.sh 中未对 worktree 存在性进行检查 — guard_check 仅验证阶段转换合法性、产物完整性和评分，但在 execute 阶段转换前不验证 worktree.path 对应的目录是否真实存在",
+        "遗漏了 recovery.sh 恢复时不验证 worktree 状态 — recover_task 将状态回退到最后 completed 阶段，但不检查 worktree 是否仍可用，可能导致恢复到一个已被手动删除的 worktree"
+      ],
+      "issues": [
+        "根因分析不够深入：仅停留在 worktree_merge 层面，未追踪到 worktree_cleanup 同样不清空路径这一更本质的问题",
+        "未识别出 execute 阶段 completion 标记缺失是一个独立的数据一致性问题",
+        "未发现所有已归档任务（TASK-010 至 TASK-015）中至少 TASK-013 和 TASK-015 都存在路径残留，问题影响范围比单一任务更广"
+      ]
+    },
+    "solution_completeness": {
+      "score": 5.0,
+      "findings": [
+        "仅修复 worktree_merge 中清空 worktree.path 是不够的 — 因为归档流程是 worktree_merge -> worktree_cleanup -> kanban_archive_task 三步链式调用，merge 成功但 cleanup 失败时路径仍然残留",
+        "worktree_cleanup 才是真正应该负责清空 task JSON 的地方 — 它是 worktree 生命周期的终结函数，应在删除目录和分支后统一清除 task JSON 中的 worktree.path 和 worktree.branch",
+        "hot iteration 的 worktree 隔离问题需要更全面的修复 — workflow_start_iteration 在 type=hot 时跳过 plan 直接进入 execute，但 SKILL.md 的 execute phase 第1步 worktree_create 调用会因分支已存在而失败（git worktree add 对已存在的分支不会自动重用 worktree）",
+        "缺少 worktree 重用/恢复策略 — hot iteration 场景下，如果 worktree 仍然存在应跳过创建，如果已被清理应重建。当前代码没有这个判断分支",
+        "worktree_merge 中的 'ERROR: no worktree found' 在归档路径下应降级为 WARNING — 因为分支可能已被 squash merge 到 trunk 后删除，这是正常流程而非异常",
+        "归档流程（SKILL.md Phase 5）中 '如果 worktree 存在，执行合并' 的条件判断使用了 wt_path 变量但未定义 — 直接从哪里获取 wt_path 不清楚，实际执行时会报 unbound variable 错误（若 set -u）"
+      ],
+      "issues": [
+        "worktree_merge 错误路径处理不当：当 worktree 目录不存在但分支已被合并到 trunk 时，merge 仍返回错误，阻塞归档流程",
+        "缺少 worktree 状态校验函数：没有一个统一的函数可以在任意阶段转换前验证 worktree 与 task JSON 的一致性",
+        "hot iteration 的 worktree 策略完全缺失：既无重建逻辑也无跳过逻辑，默认行为是未定义的"
+      ]
+    },
+    "code_robustness": {
+      "score": 4.5,
+      "findings": [
+        "worktree.sh 缺少并发保护 — 多个任务同时调用 worktree_create/worktree_merge 时，git checkout + git merge --squash 操作不是原子的，可能导致竞态条件（一个任务 checkout 到 feature 分支，另一个任务同时 checkout main 并 merge）",
+        "worktree_merge 使用 git checkout 切换分支 — 这会改变主 worktree 的工作状态，如果在合并过程中另一个进程读取当前分支会得到不一致的结果。应使用 git worktree 的隔离特性而不是 checkout",
+        "worktree_create 中 mkdir -p 不检查并发 — 两个相同 task_id 的 worktree_create 可能同时通过目录检查，导致竞态",
+        "_atomic_jq_write 使用 mktemp + mv 但未处理 SIGINT/SIGTERM — 如果进程在 mv 之前被终止，/tmp 中会残留临时文件且原文件不变，这虽然安全但缺少清理机制",
+        "worktree_cleanup 中 git worktree remove --force 和 rm -rf 的双重策略存在风险 — 如果 remove 失败就无条件 rm -rf，可能删除不属于自己的目录（虽然路径基于 task_id 隔离，但路径构造依赖 task JSON 的完整性）",
+        "worktree_merge 中 git merge --squash 失败时没有回滚 — 如果 squash 成功但 commit 失败，主分支会处于中间状态（changes staged but not committed）",
+        "worktree.sh 第6行 setopt/shopt 在 source 时的错误重定向 — 在某些 shell 环境中可能不兼容，虽然用了 2>/dev/null 但如果 shell 不识别 setopt 可能仍有副作用",
+        "KANBAN_DIR 硬编码为 '.kanban' 在所有 lib 文件中重复定义 — 如果需要修改目录名，必须同时修改8个文件，违反 DRY 原则"
+      ],
+      "issues": [
+        "最严重: worktree_merge 在 worktree 目录不存在时直接 return 1，不区分'分支已合并后删除'和'分支从未存在'两种情况，前者应正常通过",
+        "最严重: worktree_cleanup 不更新 task JSON，是路径残留的直接原因",
+        "worktree_merge 的 git checkout 改变了全局 shell 状态（当前分支），与 worktree 隔离理念矛盾",
+        "缺少对 git 操作返回值的系统性检查 — 链式 && 操作中如果中间步骤失败，后续步骤不会执行但也没有清理",
+        "worktree_create 和 worktree_merge 中的 wt 命令回退逻辑不一致 — wt new 失败后回退 git，但 wt merge 失败后也回退 git，两者对 '已存在' 状态的处理不同"
+      ]
+    },
+    "process_completeness": {
+      "score": 4.0,
+      "findings": [
+        "SKILL.md Phase 2 Execute 的 worktree_create 调用缺少幂等性处理 — 如果 worktree 已存在（例如 hot iteration 后第二次进入 execute），worktree_create 会尝试重新创建并失败",
+        "workflow.json 中 plan 阶段的 required_checks 包含 'worktree_exists'，但这个检查在 guard.sh 中完全未实现 — guard_check 只检查阶段转换、产物和评分，不检查 worktree 存在性",
+        "自迭代判断后的 hot iteration 路径在 SKILL.md 中没有定义 worktree 重建步骤 — 从 evaluate 回到 execute 时，worktree 可能已被 evaluate 阶段的某些操作修改或损坏",
+        "归档流程（SKILL.md Phase 5 第2步）中 cd $wt_path 不检查目录是否存在 — 如果 worktree 已被清理（例如之前的 cleanup 操作），cd 会失败导致后续 git 操作在错误目录执行",
+        "workflow_transition 不验证目标阶段的前置条件 — 例如从 plan 到 execute 的转换不验证 worktree 是否已创建，依赖外层调用者手动确保",
+        "workflow_start_iteration 在 hot 模式下设置 next_phase=execute 但不触发 worktree_create — 这意味着如果 hot iteration 路径要正常工作，execute phase 的入口必须自动检测并创建 worktree",
+        "FSM 缺少 'worktree_init' 或 'worktree_validate' 作为独立阶段/子步骤 — worktree 的创建、验证、清理分散在 execute 入口和 archive 入口，没有统一的生命周期管理",
+        "guard_check_transition 允许 evaluate -> execute 的直接转换（用于 hot iteration），但这个转换绕过了 execute 阶段正常的入口流程（包括 worktree_create）"
+      ],
+      "issues": [
+        "最严重: workflow.json 声明了 worktree_exists 检查但 guard.sh 未实现，形成了一个虚假的安全保障",
+        "最严重: hot iteration 从 evaluate 回到 execute 的完整路径缺少 worktree 校验/重建步骤",
+        "归档流程中 worktree 操作的容错处理不足 — 在 worktree 不存在时应优雅降级（记录日志、继续归档）而非阻塞",
+        "缺少 worktree 状态校验机制 — 应在 execute 入口、evaluate 入口、archive 入口分别验证 worktree 与 task JSON 的一致性"
+      ]
+    }
+  },
+  "avg_score": 5.0,
+  "overall_assessment": "Worktree 生命周期管理存在系统性缺陷，核心问题集中在三个方面：(1) worktree_cleanup 不更新 task JSON 导致路径残留是一个影响所有已归档任务的通用问题；(2) hot iteration 路径缺少 worktree 校验/重建逻辑，使 executor 可能在主目录而非隔离的 worktree 中工作；(3) workflow.json 声明但 guard.sh 未实现的 worktree_exists 检查形成虚假安全保障。此外，归档流程对 worktree 不存在的容错处理不足，以及 worktree_merge 使用 git checkout 破坏了 worktree 隔离原则。需要从架构层面重新设计 worktree 生命周期管理，而非仅做局部修补。",
+  "recommended_fixes": [
+    {
+      "priority": "high",
+      "description": "在 worktree_cleanup 中添加 task JSON 清理逻辑 — 删除目录和分支后，将 worktree.path 设为空字符串",
+      "file": ".claude/skills/kanban/lib/worktree.sh",
+      "approach": "在 worktree_cleanup 函数末尾（git worktree prune 之后），添加 kanban_update_task 调用来清空 .worktree.path 和 .worktree.branch 字段。如果 kanban_update_task 不可用，使用 _atomic_jq_write 直接操作 JSON"
+    },
+    {
+      "priority": "high",
+      "description": "在 worktree_merge 中区分 'worktree 已合并' 和 'worktree 不存在' 两种情况，前者降级为 WARNING 而非 ERROR",
+      "file": ".claude/skills/kanban/lib/worktree.sh",
+      "approach": "当 wt_dir 不存在或不是目录时，检查 branch 是否已在 trunk 中被合并（git branch --merged $trunk | grep $branch）。如果已合并，输出 WARNING 并 return 0（成功）；如果未合并且 worktree 不存在，才输出 ERROR 并 return 1"
+    },
+    {
+      "priority": "high",
+      "description": "在 guard.sh 中实现 worktree_exists 检查 — 对 execute 阶段的入口转换验证 worktree 目录存在",
+      "file": ".claude/skills/kanban/lib/guard.sh",
+      "approach": "在 guard_check 函数中，当 to_phase 为 execute 时，添加 worktree_exists 调用。如果 worktree 不存在，输出 'FAIL:worktree_not_found' 并 return 1。同时在 SKILL.md 的 execute phase 入口添加 worktree 重建逻辑：如果 worktree 不存在但 branch 记录仍在，尝试重建"
+    },
+    {
+      "priority": "high",
+      "description": "在 workflow_start_iteration 的 hot 模式中添加 worktree 校验和重建步骤",
+      "file": ".claude/skills/kanban/lib/workflow.sh",
+      "approach": "在 workflow_start_iteration 中，当 type=hot 时，调用 worktree_exists 检查。如果 worktree 不存在但 task JSON 中记录了 path，调用 worktree_create 重建；如果 path 也为空，这不应该在 hot 模式中发生，输出 ERROR 并建议降级为 full iteration"
+    },
+    {
+      "priority": "high",
+      "description": "归档流程（SKILL.md Phase 5）添加 worktree 容错处理",
+      "file": ".claude/skills/kanban/SKILL.md",
+      "approach": "Phase 5 Archive 步骤改为：先检查 worktree_exists，如果存在才执行最终提交和合并；如果不存在（可能已被手动清理或 hot iteration 后状态不一致），输出 WARNING 并跳过 merge 步骤，直接执行 kanban_archive_task。确保归档流程不会因 worktree 不存在而中断"
+    },
+    {
+      "priority": "medium",
+      "description": "worktree_merge 使用 git merge 替代 git checkout + merge — 避免改变主 worktree 的分支状态",
+      "file": ".claude/skills/kanban/lib/worktree.sh",
+      "approach": "将 'git checkout $trunk && git merge --squash $branch && git commit && git branch -D $branch' 改为 'git merge --squash $branch' 在 trunk 分支上直接执行（确保当前已在 trunk 上）。或者使用 'git stash && git checkout $trunk && git merge --squash $branch && git commit && git stash pop' 保护工作区状态"
+    },
+    {
+      "priority": "medium",
+      "description": "添加 worktree_validate 函数 — 在关键阶段转换前统一验证 worktree 状态一致性",
+      "file": ".claude/skills/kanban/lib/worktree.sh",
+      "approach": "新增 worktree_validate 函数：(1) 检查 task JSON 中的 path 是否非空；(2) 检查 path 对应目录是否存在；(3) 检查目录是否是有效的 git worktree（git rev-parse --git-dir）；(4) 检查 worktree 的分支与 task JSON 中记录的 branch 一致。返回 true/false + 详细诊断信息"
+    },
+    {
+      "priority": "medium",
+      "description": "recovery.sh 恢复任务时验证 worktree 状态",
+      "file": ".claude/skills/kanban/lib/recovery.sh",
+      "approach": "在 recover_task 中，当恢复到 execute 阶段时，调用 worktree_validate 检查 worktree 是否仍然有效。如果无效，提示用户选择重建 worktree 或跳过该任务"
+    },
+    {
+      "priority": "low",
+      "description": "将 KANBAN_DIR 从各 lib 文件中提取为单一配置源",
+      "file": ".claude/skills/kanban/lib/kanban.sh",
+      "approach": "在 kanban.sh 中定义 KANBAN_DIR 并 export，其他 lib 文件通过 source kanban.sh 获取。消除8个文件中的重复定义"
+    },
+    {
+      "priority": "low",
+      "description": "worktree_create 添加幂等性 — 如果 worktree 已存在且有效，跳过创建",
+      "file": ".claude/skills/kanban/lib/worktree.sh",
+      "approach": "在 worktree_create 开头添加检查：如果 task JSON 中已有 path 且目录存在且是有效 git worktree，直接 return 0。使 worktree_create 可以安全重复调用"
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "task_id": "TASK-015",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "文件迁移 — dashboard/ 复制到 .kanban/dashboard/ 并修正路径常量",
+      "description": "将 dashboard/ 目录整体复制到 .kanban/dashboard/，然后修正 server.js 中的 PROJECT_ROOT 路径常量（从 path.resolve(__dirname, '..') 改为 path.resolve(__dirname, '../..')），确保 API 端点仍能正确读取 .kanban/ 下的配置和任务数据。运行 npm install 安装依赖。验证 server.js 可以正常启动。",
+      "priority": "high",
+      "estimated_files": [
+        ".kanban/dashboard/server.js",
+        ".kanban/dashboard/package.json",
+        ".kanban/dashboard/package-lock.json",
+        ".kanban/dashboard/index.html",
+        ".kanban/dashboard/css/style.css",
+        ".kanban/dashboard/js/app.js",
+        ".kanban/dashboard/js/utils/api.js",
+        ".kanban/dashboard/js/components/KanbanBoard.js",
+        ".kanban/dashboard/js/components/ConfigViewer.js",
+        ".kanban/dashboard/js/components/DocReader.js",
+        ".kanban/dashboard/js/composables/useTaskDetail.js",
+        ".kanban/dashboard/js/composables/useReportViewer.js",
+        ".kanban/dashboard/js/composables/useSearchFilter.js",
+        ".kanban/dashboard/tests/api.test.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "Server SSE 实现 — /api/events 端点、fs.watch 文件监听、防抖广播",
+      "description": "在 .kanban/dashboard/server.js 中新增 SSE 端点 GET /api/events。实现: (1) 设置 SSE 响应头 Content-Type: text/event-stream; (2) 使用 fs.watch 监听 .kanban/tasks/ 目录和 .kanban/config.json、.kanban/workflow.json 文件的变更; (3) 300ms 防抖策略避免频繁广播; (4) 变更时发送对应事件 (tasks-update/config-update/workflow-update)，事件 data 为变更后文件的最新 JSON 内容; (5) 30 秒心跳保活; (6) 客户端断开时清理 watcher 和 response 对象; (7) 管理 SSE 客户端连接列表以支持广播。",
+      "priority": "high",
+      "estimated_files": [
+        ".kanban/dashboard/server.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "lib/dashboard.sh — kanban_dashboard 函数实现",
+      "description": "创建 .claude/skills/kanban/lib/dashboard.sh，实现 kanban_dashboard 函数。支持子命令: start (后台启动 node server.js，记录 PID 到 .kanban/dashboard/.dashboard.pid，日志到 .kanban/dashboard/.dashboard.log), stop (读取 PID 文件并发送 SIGTERM), status (检查 PID 文件和进程是否存在), restart (stop+start)。无参数时默认 start。启动时检测端口冲突。PID 文件路径和日志路径使用相对于 KANBAN_DIR 的路径。kanban_init_env() 会自动 source 此文件。",
+      "priority": "high",
+      "estimated_files": [
+        ".claude/skills/kanban/lib/dashboard.sh"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-004",
+      "title": "SKILL.md 命令路由更新 — 添加 /kanban dashboard 命令",
+      "description": "在 .claude/skills/kanban/SKILL.md 的命令路由表中添加 /kanban dashboard [start|stop|status|restart] 条目。在 SKILL.md 的各命令实现章节中添加 /kanban dashboard 的实现说明: 解析子命令，调用 kanban_dashboard 函数。",
+      "priority": "high",
+      "estimated_files": [
+        ".claude/skills/kanban/SKILL.md"
+      ],
+      "dependencies": ["ST-003"]
+    },
+    {
+      "id": "ST-005",
+      "title": "useRealtime.js composable — EventSource 单例和响应式状态",
+      "description": "创建 .kanban/dashboard/js/composables/useRealtime.js。实现: (1) 全局单例 EventSource 连接（模块级变量），连接到 /api/events; (2) 响应式连接状态 ref (connected/connecting/disconnected); (3) 提供 onTasksUpdate(callback), onConfigUpdate(callback), onWorkflowUpdate(callback) 注册函数，callback 接收最新数据; (4) EventSource 的 onopen/onerror/onmessage 处理; (5) 导出 useRealtime() composable 函数返回 { connectionStatus, onTasksUpdate, onConfigUpdate, onWorkflowUpdate, reconnect }。",
+      "priority": "high",
+      "estimated_files": [
+        ".kanban/dashboard/js/composables/useRealtime.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-006",
+      "title": "前端组件接入实时更新 — KanbanBoard, ConfigViewer, useTaskDetail",
+      "description": "修改现有前端组件接入 useRealtime composable。KanbanBoard.js: import useRealtime，在 setup 中注册 onTasksUpdate 回调，收到 tasks-update 事件时更新 tasks.value。ConfigViewer.js: import useRealtime，注册 onConfigUpdate 和 onWorkflowUpdate 回调更新 config.value 和 workflow.value。useTaskDetail.js: 在 openDetail 后注册 onTasksUpdate 回调，如果当前查看的任务被更新则重新加载详情。",
+      "priority": "medium",
+      "estimated_files": [
+        ".kanban/dashboard/js/components/KanbanBoard.js",
+        ".kanban/dashboard/js/components/ConfigViewer.js",
+        ".kanban/dashboard/js/composables/useTaskDetail.js"
+      ],
+      "dependencies": ["ST-005"]
+    },
+    {
+      "id": "ST-007",
+      "title": "连接状态 UI 指示器 — app.js top-bar 集成",
+      "description": "在 .kanban/dashboard/js/app.js 中集成连接状态指示器。在 top-actions 区域添加连接状态图标: 绿色圆点表示 connected，黄色闪烁表示 connecting，红色表示 disconnected。使用 CSS 动画实现状态过渡。点击状态图标可手动触发 reconnect()。在 style.css 中添加连接状态指示器的样式。",
+      "priority": "medium",
+      "estimated_files": [
+        ".kanban/dashboard/js/app.js",
+        ".kanban/dashboard/css/style.css"
+      ],
+      "dependencies": ["ST-005"]
+    },
+    {
+      "id": "ST-008",
+      "title": "测试更新 — 路径修正和 SSE 测试",
+      "description": "更新 .kanban/dashboard/tests/api.test.js 中的路径常量以适配新位置。server 启动路径 cwd 从 path.join(__dirname, '..') 调整正确（因为 tests/ 现在在 .kanban/dashboard/tests/）。新增 .kanban/dashboard/tests/sse.test.js: 测试 /api/events 端点返回正确的 SSE 格式（Content-Type, 事件字段），测试心跳机制，测试文件变更触发事件广播。运行所有测试确认通过。",
+      "priority": "medium",
+      "estimated_files": [
+        ".kanban/dashboard/tests/api.test.js",
+        ".kanban/dashboard/tests/sse.test.js"
+      ],
+      "dependencies": ["ST-002", "ST-006"]
+    },
+    {
+      "id": "ST-009",
+      "title": "清理旧 dashboard/ 目录",
+      "description": "确认所有迁移工作完成且测试通过后，删除项目根目录下的 dashboard/ 目录。验证 .kanban/dashboard/ 完全替代旧目录的功能。",
+      "priority": "low",
+      "estimated_files": [],
+      "dependencies": ["ST-008"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      ".kanban/dashboard/js/composables/useRealtime.js",
+      ".claude/skills/kanban/lib/dashboard.sh",
+      ".kanban/dashboard/tests/sse.test.js"
+    ],
+    "modified_files": [
+      ".kanban/dashboard/server.js",
+      ".kanban/dashboard/js/app.js",
+      ".kanban/dashboard/js/components/KanbanBoard.js",
+      ".kanban/dashboard/js/components/ConfigViewer.js",
+      ".kanban/dashboard/js/composables/useTaskDetail.js",
+      ".kanban/dashboard/css/style.css",
+      ".kanban/dashboard/tests/api.test.js",
+      ".claude/skills/kanban/SKILL.md"
+    ],
+    "test_files": [
+      ".kanban/dashboard/tests/api.test.js",
+      ".kanban/dashboard/tests/sse.test.js"
+    ]
+  }
+}

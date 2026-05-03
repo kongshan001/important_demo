@@ -73,7 +73,7 @@
 
 #### FR-008: Iron Rules 系统
 - 在项目根目录创建 `CLAUDE.md` 文件
-- 增加10条框架铁律（核心纪律约束），包括:
+- 增加11条框架铁律（核心纪律约束），包括:
   1. Guard 不可绕过
   2. 产物完整性不可跳过
   3. 评估必须4角色全覆盖
@@ -84,6 +84,14 @@
   8. 自迭代不超过上限
   9. 评分标准严格统一
   10. 变更必须伴随测试
+  11. **归档需用户确认** — 任务归档不允许自动执行，必须等待用户明确确认后才执行归档和合并操作。创建任务时可标记 `requires_archive_confirmation: true`（默认），此时归档阶段必须通过 `/kanban decide --action approve_and_archive` 手动触发。
+
+#### FR-009: 归档确认机制
+- 在 `kanban_create_task` 中新增 `requires_archive_confirmation` 字段（默认 `true`）
+- 修改归档流程: 当 `requires_archive_confirmation` 为 `true` 时，禁止自动进入 archive 阶段
+- 用户必须通过 `/kanban decide --action approve_and_archive` 显式触发归档
+- 归档操作包含: worktree 合并到主干 + 清理 worktree + 任务状态归档
+- 此铁律确保用户始终对代码合并到主干拥有最终控制权
 
 ## 非功能需求
 
@@ -103,6 +111,7 @@
   - `.claude/rules/agent-scheduling-coverage.md` -- 新规则
   - `.claude/rules/documentation-first.md` -- 新规则
   - `.claude/rules/test-with-code.md` -- 新规则
+  - `.claude/rules/archive-requires-confirmation.md` -- 新规则（归档必须用户确认）
   - `.kanban/knowledge-log.md` -- 知识日志
   - `CLAUDE.md` -- 框架铁律
 - 修改文件清单:

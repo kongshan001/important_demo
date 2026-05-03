@@ -1,0 +1,133 @@
+{
+  "id": "TASK-015",
+  "title": "迁移Dashboard到.kanban生态并实现实时数据同步",
+  "description": "将dashboard/目录迁移到.kanban/dashboard/作为统一插件，通过/kanban dashboard命令按需启动，使用SSE实现实时数据同步。\n\n## 具体需求\n\n### 迁移\n- 将dashboard/目录迁移到.kanban/dashboard/\n- server.js路径常量从../.kanban/变为../（因为__dirname变为.kanban/dashboard/）\n- docs端点路径改为PROJECT_ROOT/docs（PROJECT_ROOT变为.kanban/的上一级）\n- 更新测试中的路径常量\n- 删除旧dashboard/目录\n\n### SSE实时同步\n- server.js新增GET /api/events SSE端点\n- 使用fs.watch()监听.kanban/tasks/、.kanban/reports/目录变化\n- 150ms防抖，推送事件：task:created、task:updated、task:archived、tasks:refresh、reports:changed、config:changed\n- 30秒心跳保活\n- 新增useRealtime.js composable（单例EventSource，共享响应式state）\n- KanbanBoard.js改用useRealtime替代直接api.getTasks()\n- ConfigViewer.js监听config:changed事件\n- useTaskDetail.js监听task更新自动刷新详情\n- 连接状态指示器（Live/Reconnecting.../Offline）\n\n### /kanban dashboard命令\n- 新增lib/dashboard.sh，包含kanban_dashboard()函数\n- 支持start/stop/status/restart子命令\n- PID文件管理，端口检测，自动npm install，浏览器打开\n- 在SKILL.md命令路由中注册/kanban dashboard\n- config.json可选dashboard.port配置",
+  "engine": "claude-code",
+  "status": "archive",
+  "phase": "archive",
+  "phase_lock": "archive",
+  "assignee": null,
+  "worktree": {
+    "branch": "feature/TASK-015-迁移dashboard到kanban生态",
+    "path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-015-迁移dashboard到kanban生态",
+    "base": "main"
+  },
+  "iteration": 2,
+  "max_iterations": 6,
+  "token_budget": 500000,
+  "token_used": 0,
+  "scores": {
+    "code_reviewer": {
+      "score": 9.0,
+      "passed": true,
+      "report": ".kanban/reports/TASK-015/iteration-2/code_reviewer_report.json"
+    },
+    "qa": {
+      "score": 9.25,
+      "passed": true,
+      "report": ".kanban/reports/TASK-015/iteration-2/qa_report.json"
+    },
+    "pm": {
+      "score": 9.25,
+      "passed": true,
+      "report": ".kanban/reports/TASK-015/iteration-2/pm_report.json"
+    },
+    "designer": {
+      "score": 9.0,
+      "passed": true,
+      "report": ".kanban/reports/TASK-015/iteration-2/designer_report.json"
+    }
+  },
+  "depends_on": [],
+  "modified_files": [],
+  "task_breakdown": {
+    "file": ".kanban/reports/TASK-015/iteration-1/task_breakdown.json",
+    "subtasks": [
+      {
+        "id": "ST-001",
+        "title": "文件迁移 — dashboard/ 复制到 .kanban/dashboard/ 并修正路径常量",
+        "status": "pending"
+      },
+      {
+        "id": "ST-002",
+        "title": "Server SSE 实现 — /api/events 端点、fs.watch 文件监听、防抖广播",
+        "status": "pending"
+      },
+      {
+        "id": "ST-003",
+        "title": "lib/dashboard.sh — kanban_dashboard 函数实现",
+        "status": "pending"
+      },
+      {
+        "id": "ST-004",
+        "title": "SKILL.md 命令路由更新 — 添加 /kanban dashboard 命令",
+        "status": "pending"
+      },
+      {
+        "id": "ST-005",
+        "title": "useRealtime.js composable — EventSource 单例和响应式状态",
+        "status": "pending"
+      },
+      {
+        "id": "ST-006",
+        "title": "前端组件接入实时更新 — KanbanBoard, ConfigViewer, useTaskDetail",
+        "status": "pending"
+      },
+      {
+        "id": "ST-007",
+        "title": "连接状态 UI 指示器 — app.js top-bar 集成",
+        "status": "pending"
+      },
+      {
+        "id": "ST-008",
+        "title": "测试更新 — 路径修正和 SSE 测试",
+        "status": "pending"
+      },
+      {
+        "id": "ST-009",
+        "title": "清理旧 dashboard/ 目录",
+        "status": "pending"
+      }
+    ]
+  },
+  "history": [
+    {
+      "phase": "plan",
+      "status": "completed",
+      "entered_at": "2026-05-03T05:42:57Z",
+      "exited_at": "2026-05-03T05:46:55Z"
+    },
+    {
+      "phase": "execute",
+      "status": "entered",
+      "entered_at": "2026-05-03T05:47:29Z"
+    },
+    {
+      "phase": "evaluate",
+      "status": "completed",
+      "entered_at": "2026-05-03T06:16:38Z",
+      "exited_at": "2026-05-03T06:21:49Z"
+    },
+    {
+      "phase": "self_improve",
+      "iteration": 2,
+      "type": "hot",
+      "entered_at": "2026-05-03T06:21:55Z",
+      "status": "completed",
+      "exited_at": "2026-05-03T06:31:49Z"
+    },
+    {
+      "phase": "archive",
+      "status": "entered",
+      "entered_at": "2026-05-03T10:07:30Z"
+    }
+  ],
+  "user_decision": {
+    "action": "approve_and_archive",
+    "feedback": "",
+    "decided_at": "2026-05-03T10:07:15Z"
+  },
+  "created_at": "2026-05-03T05:42:44Z",
+  "updated_at": "2026-05-03T10:07:15Z",
+  "entered_at": "2026-05-03T10:07:30Z"
+}

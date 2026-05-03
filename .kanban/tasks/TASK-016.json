@@ -1,0 +1,32 @@
+{
+  "id": "TASK-016",
+  "title": "框架演进：目录内聚化+归档自演进+Plan质量门禁+Worktree生命周期",
+  "description": "基于 TASK-014 归档后的用户反馈，对 kanban 框架进行三项结构性改进。\n\n## 需求来源\nTASK-014 inbox.md 用户反馈\n\n## 具体需求\n\n### 1. 任务目录结构内聚化\n当前任务相关文件散落在 .kanban/ 多个位置（tasks/、reports/、dispatch/、archive/），管理分散。\n改为以任务为单位的单目录管理：\n- tasks/TASK-014/task.json — 任务状态\n- tasks/TASK-014/inbox.md — 用户反馈\n- tasks/TASK-014/iteration-1/ — 迭代产物\n- tasks/TASK-014/dispatch/ — 调度上下文\n- 归档时整个目录移到 archive/TASK-014/\n\n需要提供调整方案供用户审核确认后再实施。\n\n### 2. 归档时框架自演进\n每个任务归档时，结合任务执行过程中的经验（pitfalls、decisions、knowledge）评估是否需要迭代框架本身。\n- 归档前触发框架评估 Agent\n- 评估维度：规则完善度、agent 能力覆盖、shell 函数质量、测试充分性\n- 如果发现改进点，自动创建新的 kanban 任务来推进框架迭代\n- 框架迭代任务优先级为 P1\n\n### 3. Plan 阶段质量门禁\n在 Plan 阶段（需求分析、技术方案、任务拆解）完成后增加评估审核环节：\n- 启动独立 Agent 对 Plan 产物进行多维度评分（满分10分）\n- 评分维度：需求清晰度、技术可行性、任务拆解合理性、验收标准完整性\n- 低于9分不允许进入 Execute，必须自迭代改进 Plan\n- 最多3轮自迭代\n- 3轮仍不达标则暂停，提交用户决策（降低标准/手动修改/终止任务）\n- 通过后才允许进入 Execute 阶段\n\n### 4. Worktree 生命周期健壮性\nTASK-015 归档时发现 worktree 目录已被清理但 task JSON 中路径残留，导致归档流程异常。审核评分 5.0/10，需系统性修复。\n\n需求来源：TASK-015 归档后的 code-reviewer 审核（.kanban/reports/worktree-lifecycle-review.json）\n\n#### 4.1 worktree_cleanup 清空 task JSON（高优先级）\nworktree_cleanup 删除目录和分支后，必须同时清空 task JSON 中的 worktree.path 和 worktree.branch。\n当前仅删除文件系统资源，不更新 JSON，导致所有已归档任务（TASK-013、TASK-015 等）都有路径残留。\n\n#### 4.2 worktree_merge 容错处理（高优先级）\n当 worktree 目录不存在时，需区分两种情况：\n- 分支已合并到 trunk → WARNING + return 0（正常流程）\n- 分支未合并且 worktree 不存在 → ERROR + return 1（真正异常）\n使用 git branch --merged $trunk 检测分支合并状态。\n\n#### 4.3 guard.sh 实现 worktree_exists 检查（高优先级）\nworkflow.json 声明了 worktree_exists 检查，但 guard.sh 完全未实现（虚假安全保障）。\n在 guard_check 中，当 to_phase 为 execute 时，验证 worktree 目录存在。\n如果不存在，输出 FAIL:worktree_not_found。\n\n#### 4.4 hot iteration worktree 校验/重建（高优先级）\nworkflow_start_iteration 在 type=hot 时跳回 execute，但不触发 worktree_create。\n需添加：worktree 存在 → 跳过；不存在但 path 有记录 → 重建；path 为空 → ERROR 建议降级为 full。\n\n#### 4.5 归档流程 worktree 容错（高优先级）\nSKILL.md Phase 5 Archive 中 cd $wt_path 不检查目录是否存在。\n改为：先检查 worktree_exists，存在则提交+合并；不存在则 WARNING 并跳过 merge，直接归档。\n确保归档流程不会因 worktree 不存在而中断。\n\n#### 4.6 worktree_validate 统一校验函数（中优先级）\n新增 worktree_validate 函数，在关键阶段转换前统一验证：\n- task JSON 中 path 非空\n- path 对应目录存在\n- 目录是有效 git worktree\n- worktree 分支与 task JSON 中 branch 一致\n返回诊断信息供调用方决策。\n\n#### 4.7 worktree_create 幂等性（中优先级）\n如果 task JSON 中已有 path 且目录存在且是有效 git worktree，跳过创建直接 return 0。\n使 worktree_create 可安全重复调用。\n\n#### 4.8 recovery.sh 恢复时验证 worktree（中优先级）\nrecover_task 恢复到 execute 阶段时，调用 worktree_validate 检查 worktree 是否仍有效。\n如果无效，提示用户选择重建 worktree 或跳过。\n\n### 5. 运行时数据与代码变更的 git 管理\nTASK-015 归档后发现主目录有大量未提交修改，暴露两个框架层面的缺陷。\n\n#### 5.1 运行时数据未 gitignore\n.gitignore 中 .kanban/archive/、.kanban/dispatch/、.kanban/reports/、.kanban/tasks/ 等规则被注释掉。\n导致所有运行时数据（归档文件、评估报告、dispatch 上下文、PID 文件、日志）全部出现在 git status 中。\n需要明确区分：哪些是应纳入版本管理的（如 task JSON 定义），哪些是纯运行时产物应 gitignore。\n建议策略：tasks/ 下仅跟踪 active task JSON，归档后移到 archive/（gitignored）；reports/、dispatch/、PID/日志全部 gitignore。\n\n#### 5.2 归档流程缺少最终 git commit 步骤\n当 worktree 不存在时（worktree 隔离失败），代码变更直接留在主目录。归档流程直接跳过了 merge，但这些变更也没有被单独提交。\n归档流程应增加兜底逻辑：如果跳过 worktree merge，检查主目录是否有未提交的变更，若有则创建一个 fixup commit 确保不丢失。",
+  "engine": "claude-code",
+  "status": "pending",
+  "phase": null,
+  "phase_lock": null,
+  "assignee": null,
+  "worktree": {
+    "branch": "feature/TASK-016",
+    "path": "",
+    "base": "main"
+  },
+  "iteration": 0,
+  "max_iterations": 6,
+  "token_budget": 500000,
+  "token_used": 0,
+  "scores": {},
+  "depends_on": [],
+  "modified_files": [],
+  "task_breakdown": {
+    "file": "",
+    "subtasks": []
+  },
+  "history": [],
+  "user_decision": null,
+  "requires_archive_confirmation": true,
+  "created_at": "2026-05-03T09:54:49Z",
+  "updated_at": "2026-05-03T09:54:49Z",
+  "entered_at": null
+}

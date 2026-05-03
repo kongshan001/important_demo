@@ -1,0 +1,12 @@
+{
+  "id": "TASK-014",
+  "title": "框架增强：引入 self-improve 机制",
+  "phase": "user_decision",
+  "status": "awaiting_decision",
+  "updated_at": "2026-05-03T09:52:53Z",
+  "user_decision": {
+    "action": "approve_and_archive",
+    "feedback": "",
+    "decided_at": "2026-05-03T09:52:53Z"
+  }
+}

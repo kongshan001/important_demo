@@ -1,0 +1,96 @@
+{
+  "role": "code_reviewer",
+  "task_id": "TASK-015",
+  "iteration": 1,
+  "score": 6.75,
+  "dimensions": {
+    "architecture": {
+      "score": 7.5,
+      "findings": [
+        "Clear separation of concerns: SSE logic isolated in server.js, client-side real-time via useRealtime composable, shell management via dashboard.sh",
+        "Module-level singleton pattern for useRealtime.js is well-designed -- single EventSource connection shared across all components",
+        "KANBAN_ROOT vs PROJECT_ROOT distinction in server.js correctly handles the migrated path structure",
+        "Debounced event scheduler (scheduleEvent) is cleanly implemented with Map-based timer management",
+        "Diff-based task broadcasting (diffAndBroadcastTasks) avoids unnecessary data transfer by only sending IDs that changed",
+        "dashboard.sh properly implements start/stop/status/restart lifecycle with PID management and port conflict detection"
+      ],
+      "issues": [
+        "Duplicate initialization: app.js and KanbanBoard.js both call fetchInitialData() and connect(), causing redundant API requests on app load. fetchInitialData() has no idempotency guard",
+        "KanbanBoard does not re-fetch tasks on tasks:refresh events -- the tasks ref is only populated during fetchInitialData(). SSE events trigger taskUpdateListeners but no listener updates the shared tasks ref, so the board view never refreshes automatically",
+        "ConfigViewer registers onConfigChanged with expectation of data.file and data.data fields (lines 123-126), but server broadcasts raw config/workflow JSON without a file wrapper. The real-time update path for ConfigViewer is silently broken",
+        "Both config.json and workflow.json watchers broadcast the same event type 'config:changed', making it impossible for the client to distinguish which one changed. The client-side check 'data.file === ...' can never succeed"
+      ]
+    },
+    "code_quality": {
+      "score": 7.0,
+      "findings": [
+        "server.js has good JSDoc-style section headers and clear inline comments for SSE, watchers, and shutdown logic",
+        "useRealtime.js has comprehensive header documentation listing all event types and the public API",
+        "Consistent use of readonly() for shared reactive refs prevents accidental mutation by consumers",
+        "Error handling in SSE parsing uses try/catch with descriptive console.error messages",
+        "dashboard.sh handles edge cases: stale PID files, pre-existing process on port, missing node_modules"
+      ],
+      "issues": [
+        "server.js has inconsistent path references: REST API endpoints use path.join(PROJECT_ROOT, '.kanban', ...) while SSE/file watchers use path.join(KANBAN_ROOT, ...). This works but is confusing -- the REST APIs should use KANBAN_ROOT for .kanban data too",
+        "scheduleEvent debounce delay for tasks-dir is 150ms (line 150) while requirements specify 300ms. The discrepancy is not documented",
+        "useRealtime.js uses both eventSource.addEventListener (for named events) and eventSource.onerror/onopen (for lifecycle). This mixed pattern is functional but inconsistent -- all handlers should use addEventListener for consistency",
+        "SSE test heartbeat test waits 35 seconds which makes the test suite very slow. A shorter heartbeat interval for tests would be better engineering",
+        "api.test.js line 131 references '../../dashboard/package.json' in testDeepPathTraversalBlocked which is a migrated-path artifact comment"
+      ]
+    },
+    "security": {
+      "score": 7.0,
+      "findings": [
+        "DOMPurify sanitization is correctly applied to rendered markdown in the /api/docs/* endpoint with FORBID_TAGS for form/input/button/select/textarea",
+        "Path traversal protection in /api/docs/* uses path.resolve + startsWith check to prevent directory escape",
+        "SSE endpoint is read-only -- does not accept any client input or query parameters, minimizing attack surface",
+        "Error responses in REST APIs do not leak internal error messages, file paths, or stack traces (verified by testErrorResponsesNoMessageLeak)",
+        "X-Accel-Buffering: no header added to SSE response prevents proxy buffering issues"
+      ],
+      "issues": [
+        "ConfigViewer uses v-html with manually constructed HTML from renderJSON(). While renderJSON escapes string values and keys, the function is a custom HTML builder without systematic output encoding. Any future modification that forgets escaping could introduce XSS. A template-based approach (DOM creation) or a proper sanitization library would be safer",
+        "DocReader uses v-html with server-rendered markdown (docContent). The server applies DOMPurify, but if the client-side API response is intercepted or the sanitization is bypassed, it could lead to XSS. Client-side sanitization as defense-in-depth is missing",
+        "The SSE endpoint does not implement any CORS headers. While acceptable for same-origin usage, the lack of explicit CORS policy means any page on the same origin can connect to the event stream",
+        "dashboard.sh uses lsof -i :$port -t which could expose port information. Minor concern for a development tool",
+        "No rate limiting on the SSE endpoint -- a malicious client could open many connections. In practice this is low risk for a development dashboard"
+      ]
+    },
+    "test_coverage": {
+      "score": 5.5,
+      "findings": [
+        "api.test.js covers 9 test cases: empty path 400, trailing slash 400, path traversal blocking, deep path traversal, code-level path check, 404 handling, DOMPurify verification, error message leak prevention, and normal endpoint 200 checks",
+        "sse.test.js covers 3 test cases: SSE connection basics (status, content-type, connected event), heartbeat verification, and file-change-triggered events (create + delete)",
+        "Tests use native Node.js http module without any test framework dependency -- simple and portable",
+        "SSE test properly cleans up temporary task files after test completion"
+      ],
+      "issues": [
+        "No test for SSE client disconnect and resource cleanup (watchers + connection removal). This is a critical server-side behavior that is untested",
+        "No test for the debounce behavior of scheduleEvent -- verifying that rapid file changes result in a single broadcast",
+        "No test for the config:changed or reports:changed event types -- only tasks:refresh is tested",
+        "No test for concurrent SSE clients -- verifying that broadcast reaches all connected clients",
+        "No test for the graceful shutdown (SIGTERM/SIGINT) behavior that closes SSE connections and watchers",
+        "Client-side JavaScript files (useRealtime.js, KanbanBoard.js, ConfigViewer.js) have zero unit tests",
+        "dashboard.sh has no tests for start/stop/status/restart commands",
+        "The actual real-time update flow end-to-end (file change -> SSE event -> component refresh) has no integration test",
+        "package.json test script only runs api.test.js, not sse.test.js -- the 'test' command is 'node tests/api.test.js' but should run both test files"
+      ]
+    }
+  },
+  "summary": "The implementation demonstrates solid architectural thinking with a clean singleton EventSource composable, diff-based task broadcasting, and comprehensive shell lifecycle management. However, there are significant functional issues that undermine the core real-time feature. The most critical problem is that KanbanBoard's tasks ref is never updated when SSE events arrive -- the onTaskUpdate listener is never registered in KanbanBoard, so the board view will not auto-refresh. Similarly, ConfigViewer's onConfigChanged callback checks for data.file which the server never sends, silently breaking config real-time updates. Additionally, fetchInitialData() is called twice (from app.js and KanbanBoard.js) creating redundant HTTP requests. Test coverage is the weakest dimension with no client-side tests, no dashboard.sh tests, and missing SSE scenarios for disconnect, debounce, multi-client broadcast, and graceful shutdown. The package.json test script also omits sse.test.js.",
+  "passed": false,
+  "critical_issues": [
+    "KanbanBoard never updates its task list on SSE events: useRealtime's tasks:refresh handler invokes taskUpdateListeners but KanbanBoard does not register an onTaskUpdate callback, nor does useRealtime automatically re-fetch tasks into the shared ref. The board will not refresh until the user manually reloads the page -- the core real-time feature is broken for the primary view",
+    "ConfigViewer real-time updates are silently broken: the onConfigChanged callback checks data.file === 'config.json' / 'workflow.json' but the server broadcasts the raw JSON object without a file wrapper. Neither condition will ever match, so ConfigViewer will never receive real-time updates",
+    "Duplicate fetchInitialData() calls: both app.js (line 81) and KanbanBoard.js (line 61) call fetchInitialData() on mount, causing two identical GET /api/tasks requests. Since KanbanBoard is mounted after app.js already fetched data, this is wasteful and could cause visual flickering"
+  ],
+  "improvement_suggestions": [
+    "Add an auto-refetch mechanism in useRealtime: when tasks:refresh fires, automatically call fetchInitialData() (or a lightweight re-fetch) to update the shared tasks ref. This ensures any component using the tasks ref gets updated without manually registering callbacks",
+    "Fix ConfigViewer's onConfigChanged to match the actual server payload: either change the server to send { file: 'config.json', data: {...} } or change ConfigViewer to compare the received data against known config/workflow structure",
+    "Remove the duplicate connect()/fetchInitialData() from KanbanBoard since app.js already handles it, OR make fetchInitialData() idempotent by tracking whether initial data has been loaded",
+    "Align debounce delay with requirements: requirements say 300ms but implementation uses 150ms for tasks-dir. Either update the code or update requirements to match",
+    "Add a unified test runner: update package.json 'test' script to run both api.test.js and sse.test.js, e.g. 'node tests/api.test.js && node tests/sse.test.js'",
+    "Add tests for: SSE disconnect cleanup, debounce behavior, multi-client broadcast, config:changed events, graceful shutdown, and the complete real-time flow end-to-end",
+    "Consider adding client-side DOMPurify as defense-in-depth for v-html in DocReader, even though server-side sanitization exists",
+    "Unify path references in server.js: REST API endpoints should use KANBAN_ROOT instead of path.join(PROJECT_ROOT, '.kanban', ...) for consistency"
+  ]
+}

@@ -15,21 +15,22 @@
     },
     {
       "id": "ST-002",
-      "title": "编写4个 Engineering Rules 文件",
-      "description": "在 .claude/rules/ 下创建4个规则文件: output-dir-convention.md（代码必须放在 config.output_dir/task-name/ 下）、agent-scheduling-coverage.md（评估阶段必须覆盖所有4角色）、documentation-first.md（每阶段必须产出文档）、test-with-code.md（代码变更必须伴随测试）。每个规则文件包含: 规则编号、描述、检查方法、违反后果。",
+      "title": "编写5个 Engineering Rules 文件",
+      "description": "在 .claude/rules/ 下创建5个规则文件: output-dir-convention.md（代码必须放在 config.output_dir/task-name/ 下）、agent-scheduling-coverage.md（评估阶段必须覆盖所有4角色）、documentation-first.md（每阶段必须产出文档）、test-with-code.md（代码变更必须伴随测试）、archive-requires-confirmation.md（归档操作必须用户明确确认，禁止自动归档和自动合并到主干）。每个规则文件包含: 规则编号、描述、检查方法、违反后果。",
       "priority": "high",
       "estimated_files": [
         ".claude/rules/output-dir-convention.md",
         ".claude/rules/agent-scheduling-coverage.md",
         ".claude/rules/documentation-first.md",
-        ".claude/rules/test-with-code.md"
+        ".claude/rules/test-with-code.md",
+        ".claude/rules/archive-requires-confirmation.md"
       ],
       "dependencies": ["ST-001"]
     },
     {
       "id": "ST-003",
-      "title": "扩展 kanban.sh: 知识管理函数 + 进度看板函数",
-      "description": "在 kanban.sh 中新增以下函数: (1) kanban_knowledge_add -- 添加知识条目到 knowledge-log.md，自动编号; (2) kanban_knowledge_list -- 列出所有知识条目或按分类过滤; (3) kanban_knowledge_search -- 按关键词搜索知识条目; (4) kanban_progress -- 从 task JSON 的 history/reports 中提取评分数据，展示迭代评分趋势文本版。所有函数必须遵循现有代码风格（KANBAN_DIR 变量、jq 依赖、mktemp 原子写入）。",
+      "title": "扩展 kanban.sh: 知识管理函数 + 进度看板函数 + 归档确认",
+      "description": "在 kanban.sh 中新增以下函数: (1) kanban_knowledge_add -- 添加知识条目到 knowledge-log.md，自动编号; (2) kanban_knowledge_list -- 列出所有知识条目或按分类过滤; (3) kanban_knowledge_search -- 按关键词搜索知识条目; (4) kanban_progress -- 从 task JSON 的 history/reports 中提取评分数据，展示迭代评分趋势文本版; (5) 修改 kanban_create_task 在 task JSON 中增加 requires_archive_confirmation 字段（默认 true）; (6) 修改归档流程: kanban_archive_task 和 kanban_decide 中检查 requires_archive_confirmation，为 true 时禁止自动归档，必须通过 /kanban decide --action approve_and_archive 显式触发。所有函数必须遵循现有代码风格（KANBAN_DIR 变量、jq 依赖、mktemp 原子写入）。",
       "priority": "high",
       "estimated_files": [
         ".claude/skills/kanban/lib/kanban.sh"
@@ -82,7 +83,7 @@
     {
       "id": "ST-008",
       "title": "创建 CLAUDE.md: Iron Rules 系统",
-      "description": "在项目根目录创建 CLAUDE.md 文件，包含10条框架铁律: (1) Guard 不可绕过; (2) 产物完整性不可跳过; (3) 评估必须4角色全覆盖; (4) 热迭代仅限无架构问题; (5) 每阶段必须产出文档; (6) 知识必须沉淀; (7) worktree 必须清理; (8) 自迭代不超过上限; (9) 评分标准严格统一; (10) 变更必须伴随测试。每条铁律包含编号、描述、违反后果。",
+      "description": "在项目根目录创建 CLAUDE.md 文件，包含11条框架铁律: (1) Guard 不可绕过; (2) 产物完整性不可跳过; (3) 评估必须4角色全覆盖; (4) 热迭代仅限无架构问题; (5) 每阶段必须产出文档; (6) 知识必须沉淀; (7) worktree 必须清理; (8) 自迭代不超过上限; (9) 评分标准严格统一; (10) 变更必须伴随测试; (11) 归档需用户确认 — 任务归档不允许自动执行，必须等待用户明确确认后才执行归档和合并到主干的操作。每条铁律包含编号、描述、违反后果。",
       "priority": "low",
       "estimated_files": [
         "CLAUDE.md"
@@ -97,6 +98,7 @@
       ".claude/rules/agent-scheduling-coverage.md",
       ".claude/rules/documentation-first.md",
       ".claude/rules/test-with-code.md",
+      ".claude/rules/archive-requires-confirmation.md",
       ".claude/agents/knowledge-manager.md",
       ".claude/agents/researcher.md",
       ".kanban/knowledge-log.md",

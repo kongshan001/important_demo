@@ -25,6 +25,8 @@ description: "多 Agent 看板编排系统 -- 任务创建、FSM 工作流、多
 /kanban summary <task_id>                       # 迭代摘要
 /kanban feedback <task_id>                      # 分析归档 inbox 反馈
 /kanban dashboard [start|stop|status|restart]   # 启动/停止 Dashboard
+/kanban version list                            # 查看版本历史
+/kanban version record <version> [--title ...] [--task TASK-NNN]  # 记录版本
 ```
 
 ## 环境设置
@@ -319,6 +321,17 @@ kanban_init_env
 
 默认端口: 3000 (可在 config.json dashboard.port 中配置)
 Dashboard 路径: .kanban/dashboard/
+
+### `/kanban version list`
+
+1. 执行 `kanban_version_list`
+
+### `/kanban version record <version> [--title "..."] [--task TASK-NNN]`
+
+1. 执行 `kanban_version_record "$version" --title "$title" --task "$task_id"`
+2. 自动生成版本记录文件 `.kanban/versions/v{version}.md`
+3. 更新 `.kanban/versions/CHANGELOG.md` 索引
+4. 更新 `.kanban/config.json` 中的 `version` 字段
 
 ---
 

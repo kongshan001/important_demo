@@ -1323,3 +1323,145 @@ kanban_score_history() {
     echo "$line"
   done
 }
+
+# ─── 版本管理 ────────────────────────────────────────
+
+# kanban_version_init: 初始化 .kanban/versions/ 目录
+kanban_version_init() {
+  local vdir="${KANBAN_DIR}/versions"
+  mkdir -p "$vdir"
+  if [ ! -f "$vdir/CHANGELOG.md" ]; then
+    cat > "$vdir/CHANGELOG.md" <<'CHANGELOG_EOF'
+# Kanban Framework — Changelog
+
+所有版本的迭代记录索引。每个版本有对应的详细记录文件 `v{X.Y.Z}.md`。
+
+<!-- 格式:
+## [vX.Y.Z] - YYYY-MM-DD
+### Added / Changed / Fixed / Removed
+- ...
+
+详细记录见 `vX.Y.Z.md`
+-->
+
+CHANGELOG_EOF
+    echo "Initialized versions at ${vdir}/"
+  else
+    echo "Versions already initialized at ${vdir}/"
+  fi
+}
+
+# kanban_version_list: 列出版本历史
+kanban_version_list() {
+  local cl="${KANBAN_DIR}/versions/CHANGELOG.md"
+  if [ ! -f "$cl" ]; then
+    echo "No versions found. Run kanban_version_init first."
+    return 1
+  fi
+  local current=$(jq -r '.version // "unknown"' "${KANBAN_DIR}/config.json" 2>/dev/null)
+  echo "=== Kanban Framework Versions (current: v${current}) ==="
+  echo ""
+  grep -E '^## \[v' "$cl" | while read -r line; do
+    local ver=$(echo "$line" | sed 's/## \[\(v[^]]*\)\].*/\1/')
+    local marker=""
+    [ "v${current}" = "$ver" ] && marker=" ← current"
+    echo "  ${line### }${marker}"
+  done
+  echo ""
+  local count=$(find "${KANBAN_DIR}/versions/" -name 'v*.md' -type f 2>/dev/null | wc -l | tr -d ' ')
+  echo "  共 ${count} 个版本记录"
+}
+
+# kanban_version_record: 记录一个版本
+# 用法: kanban_version_record <version> [--title "标题"] [--task TASK-NNN]
+kanban_version_record() {
+  local version="$1"
+  shift
+  local title=""
+  local task_id=""
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --title) title="$2"; shift 2 ;;
+      --task) task_id="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  [ -z "$version" ] && { echo "Usage: kanban_version_record <version> [--title ...] [--task ...]"; return 1; }
+
+  local vdir="${KANBAN_DIR}/versions"
+  mkdir -p "$vdir"
+
+  # 确保 CHANGELOG.md 存在
+  [ ! -f "$vdir/CHANGELOG.md" ] && kanban_version_init
+
+  local today=$(date +%Y-%m-%d)
+  local vfile="${vdir}/${version}.md"
+
+  # 从 task_id 获取详细信息（如果提供）
+  local task_title=""
+  local iter="1"
+  local avg_score="N/A"
+  local test_summary=""
+  if [ -n "$task_id" ]; then
+    local tf=$(task_file "$task_id")
+    if [ -f "$tf" ]; then
+      task_title=$(jq -r '.title // ""' "$tf")
+      iter=$(jq -r '.iteration // 1' "$tf")
+      avg_score=$(jq -r '[.scores[] | .score] | add / length' "$tf" 2>/dev/null || echo "N/A")
+    fi
+  fi
+
+  [ -z "$title" ] && [ -n "$task_title" ] && title="$task_title"
+
+  # 生成版本记录文件
+  cat > "$vfile" <<VEREOF
+# ${version} — ${title:-版本迭代}
+
+**日期**: ${today}
+**关联任务**: ${task_id:-手动记录}
+**迭代轮次**: ${iter}
+
+## 改动摘要
+
+（待补充）
+
+## 模块变更清单
+
+| 模块 | 文件 | 变更类型 |
+|------|------|----------|
+|  |  |  |
+
+## 验收状态
+
+- 评分: ${avg_score}/10
+- 测试: （待补充）
+- 评估: （待补充）
+
+## 升级指南
+
+（待补充）
+VEREOF
+
+  # 在 CHANGELOG.md 头部插入新版本条目
+  local tmpfile=$(mktemp)
+  awk -v ver="$version" -v date="$today" -v t="$title" '
+    /^<!-- 格式:/ { print; print ""; print "## [" ver "] - " date; print "### Added"; print "- " t; print ""; print "详细记录见 `" ver ".md`"; print ""; next }
+    { print }
+  ' "$vdir/CHANGELOG.md" > "$tmpfile"
+  mv "$tmpfile" "$vdir/CHANGELOG.md"
+
+  # 更新 config.json 中的 version 字段
+  local ver_num="${version#v}"
+  local cfg="${KANBAN_DIR}/config.json"
+  if [ -f "$cfg" ]; then
+    local cfg_tmp=$(mktemp)
+    jq --arg v "$ver_num" '. + {version: $v}' "$cfg" > "$cfg_tmp" && mv "$cfg_tmp" "$cfg"
+  fi
+
+  echo "Version ${version} recorded:"
+  echo "  → ${vfile}"
+  echo "  → ${vdir}/CHANGELOG.md (updated)"
+  echo "  → config.json version=${ver_num}"
+}

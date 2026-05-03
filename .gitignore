@@ -26,3 +26,12 @@ node_modules/
 # Tool caches
 .playwright-mcp/
 .superpowers/
+
+# Sensitive files
+.env
+.env.*
+*.pem
+*.key
+*.secret
+credentials.json
+secrets.json

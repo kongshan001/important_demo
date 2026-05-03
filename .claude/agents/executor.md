@@ -71,32 +71,29 @@ skills:
 
 ## 项目结构约定（强制）
 
-所有游戏代码必须放在 `worktree_path/games/<game-name>/` 目录下，`<game-name>` 使用英文小写短横线命名（如 `snake`、`tetris`、`flappy-bird`、`mahjong-link`）。
+dispatch JSON 中包含 `output_dir` 字段（来自 `.kanban/config.json`），指定产出代码的根目录名。
+所有代码必须放在 `worktree_path/{output_dir}/<task-name>/` 目录下。
 
-**禁止**将游戏代码放在 worktree 根目录或其他位置。
+**禁止**将代码放在 worktree 根目录或其他位置。
 
-标准目录结构：
+示例（`output_dir: "games"` → 游戏项目）：
 ```
-games/<game-name>/
+games/<task-name>/
 ├── index.html
-├── css/style.css
-├── package.json          # name: <game-name>, type: module
-├── vitest.config.js
+├── package.json
 ├── src/
-│   ├── config.js         # 所有常量集中管理
-│   ├── main.js           # 入口
-│   ├── game.js           # 主控制器 (createGame 工厂函数)
-│   ├── renderer.js       # Canvas 渲染 (createRenderer)
-│   ├── input.js          # 输入管理 (createInputManager)
-│   ├── ui.js             # DOM 面板 (createUI, 零 innerHTML)
-│   ├── state.js          # 状态机
-│   └── core/             # 纯函数核心逻辑
-│       ├── gameState.js  # 状态管理纯函数
-│       ├── particle.js   # 粒子系统
-│       └── ...           # 其他核心模块
-└── test/                 # Vitest 单元测试
-    ├── *.test.js         # 每个源模块对应测试文件
-    └── integration.test.js
+│   ├── config.js
+│   ├── main.js
+│   └── core/
+└── test/
+```
+
+示例（`output_dir: "scripts"` → 脚本项目）：
+```
+scripts/<task-name>/
+├── index.js
+├── package.json
+└── test/
 ```
 
 ## 注意事项
@@ -107,4 +104,4 @@ games/<game-name>/
 - 如果发现需求不明确，在 execution_summary.md 中标记需要澄清的点
 - **必须确认所有 estimated_files 已创建**，这是编排器判断 subtask 完成与否的唯一依据
 - 如果某个文件无法在当前 subtask 中生成，在 execution_pitfalls.md 中说明原因
-- **所有游戏代码必须放在 `games/<game-name>/` 目录下，不得放在根目录**
+- **所有代码必须放在 `{output_dir}/<task-name>/` 目录下，不得放在根目录**

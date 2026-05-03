@@ -1,12 +1,39 @@
 #!/usr/bin/env bash
-# kanban.sh — 任务 CRUD 层
+# kanban.sh — 任务 CRUD 层 (核心: 任务管理 + index 更新)
 # 依赖: jq, git
+# 注意: _update_index 只在此文件定义，其他 lib 不再重复
 
 # zsh/bash glob 兼容: 无匹配时不报错
 setopt null_glob 2>/dev/null || shopt -s nullglob 2>/dev/null || true
 
 KANBAN_DIR=".kanban"
 SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
+# 防止重复加载
+[ -n "$_KANBAN_CORE_LOADED" ] && return 0
+_KANBAN_CORE_LOADED=1
+
+# 统一初始化入口: 加载所有 lib
+kanban_init_env() {
+  local lib_dir="$SKILL_DIR/lib"
+  for lib in "$lib_dir"/*.sh; do
+    case "$(basename "$lib")" in
+      kanban.sh) ;;  # 已加载，跳过
+      *) source "$lib" ;;
+    esac
+  done
+  echo "Kanban env loaded ($SKILL_DIR)"
+}
+
+# 诊断: 检查环境是否正常
+kanban_check_env() {
+  echo "KANBAN_DIR=$KANBAN_DIR"
+  echo "SKILL_DIR=$SKILL_DIR"
+  echo "jq: $(command -v jq || echo 'NOT FOUND')"
+  echo "git: $(command -v git || echo 'NOT FOUND')"
+  echo "project: $(jq -r '.project // "N/A"' "$KANBAN_DIR/config.json" 2>/dev/null || echo 'config missing')"
+  echo "tasks: $(ls "$KANBAN_DIR"/tasks/TASK-*.json 2>/dev/null | wc -l | tr -d ' ') active"
+}
 
 # 初始化 .kanban/ 目录 (从 templates 复制配置)
 kanban_init() {
@@ -102,8 +129,9 @@ kanban_update_task() {
   [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
 
   local now=$(date -u +%FT%TZ)
-  jq --arg t "$now" "$jq_expr | .updated_at=\$t" "$task_file" > "/tmp/${task_id}.tmp" \
-    && mv "/tmp/${task_id}.tmp" "$task_file"
+  local tmp=$(mktemp)
+  jq --arg t "$now" "$jq_expr | .updated_at=\$t" "$task_file" > "$tmp" \
+    && mv "$tmp" "$task_file"
 }
 
 # 展示看板状态
@@ -232,8 +260,51 @@ kanban_iteration_summary() {
   echo "  /kanban decide $task_id --action abort"
 }
 
+# 准备调度上下文 — 一次性计算所有 Agent 需要的参数并写入 JSON
+kanban_prepare_dispatch() {
+  local task_id="$1"
+  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+
+  [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
+
+  local iter=$(jq -r '.iteration // 1' "$task_file")
+  local report_dir="$KANBAN_DIR/reports/${task_id}/iteration-${iter}"
+  local wt_path=$(jq -r '.worktree.path // ""' "$task_file")
+  local title=$(jq -r '.title' "$task_file")
+  local desc=$(jq -r '.description // ""' "$task_file")
+  local output_dir=$(jq -r '.output_dir // "src"' "$KANBAN_DIR/config.json")
+
+  mkdir -p "$report_dir" "$KANBAN_DIR/dispatch"
+
+  local dispatch_file="$KANBAN_DIR/dispatch/${task_id}-execute.json"
+  jq -n \
+    --arg task_id "$task_id" \
+    --arg title "$title" \
+    --arg desc "$desc" \
+    --argjson iter "$iter" \
+    --arg wt_path "$wt_path" \
+    --arg report_dir "$report_dir" \
+    --arg requirements "${report_dir}/requirements.md" \
+    --arg breakdown "${report_dir}/task_breakdown.json" \
+    --arg output_dir "$output_dir" \
+    '{
+      task_id: $task_id,
+      title: $title,
+      description: $desc,
+      iteration: $iter,
+      worktree_path: $wt_path,
+      output_dir: $output_dir,
+      report_dir: $report_dir,
+      requirements_file: $requirements,
+      breakdown_file: $breakdown
+    }' > "$dispatch_file"
+
+  echo "$dispatch_file"
+}
+
 # === 内部函数 ===
 
+# _update_index 只在此文件定义，其他 lib 直接调用
 _update_index() {
   local tasks_summary="[]"
   for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
@@ -243,6 +314,9 @@ _update_index() {
   done
   local project=$(jq -r '.project // "unknown"' "$KANBAN_DIR/config.json")
   local trunk=$(jq -r '.trunk // "main"' "$KANBAN_DIR/config.json")
+  # 使用 mktemp 实现原子写入
+  local tmp=$(mktemp)
   jq -n --arg p "$project" --arg t "$trunk" --argjson tasks "$tasks_summary" \
-    '{project:$p, trunk:$t, tasks:$tasks}' > "$KANBAN_DIR/index.json"
+    '{project:$p, trunk:$t, tasks:$tasks}' > "$tmp" \
+    && mv "$tmp" "$KANBAN_DIR/index.json"
 }

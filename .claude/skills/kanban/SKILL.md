@@ -237,11 +237,14 @@ kanban_init_env
 Agent 定义在 `.claude/agents/` 目录，使用 Claude Code 原生 Agent 机制。
 每个 agent 的 YAML frontmatter 定义了 model、tools、disallowedTools。
 
-### 项目结构约定（所有 agent 必须遵守）
+### 项目结构约定
 
-所有游戏代码必须放在 `games/<game-name>/` 目录下（英文小写短横线命名）。
-禁止在项目根目录直接放置游戏代码。
-调度 agent 时必须传入 `game_dir` 参数明确指定目标目录。
+`.kanban/config.json` 中的 `output_dir` 字段定义产出代码的根目录名。
+- 游戏项目: `"output_dir": "games"` → 代码放在 `games/<task-name>/`
+- 脚本项目: `"output_dir": "scripts"` → 代码放在 `scripts/<task-name>/`
+- 默认值: `"src"`（未配置时）
+
+dispatch JSON 自动注入 `output_dir`，agent 调度时必须传入。
 
 ### Planner 调度
 
@@ -256,15 +259,16 @@ Agent(
   - description: {desc}
   - report_dir: {report_dir}
   - iteration: {iter}
+  - output_dir: {output_dir}
 
   项目结构约定:
-  - 游戏代码必须放在 games/<game-name>/ 目录下
-  - <game-name> 使用英文小写短横线命名
-  - 先用 ls games/ 检查现有游戏避免目录名冲突
+  - 代码必须放在 {output_dir}/<task-name>/ 目录下
+  - <task-name> 使用英文小写短横线命名
+  - 先用 ls {output_dir}/ 检查现有内容避免目录名冲突
 
   请执行需求分析和任务拆解:
-  1. 分析项目现有结构（检查 games/ 目录）
-  2. 确定 game-name 并在 requirements.md 中明确指定目标路径
+  1. 分析项目现有结构（检查 {output_dir}/ 目录）
+  2. 确定 task-name 并在 requirements.md 中明确指定目标路径
   3. 编写 {report_dir}/requirements.md
   4. 编写 {report_dir}/task_breakdown.json
   """
@@ -282,18 +286,19 @@ Agent(
   - task_id: {task_id}
   - title: {title}
   - worktree_path: {wt_path}
-  - game_dir: {wt_path}/games/{game-name}/
+  - output_dir: {output_dir}
+  - code_path: {wt_path}/{output_dir}/{task-name}/
   - report_dir: {report_dir}
   - iteration: {iter}
 
   项目结构约定（强制）:
-  - 所有游戏代码必须放在 games/{game-name}/ 目录下
+  - 所有代码必须放在 {output_dir}/{task-name}/ 目录下
   - 禁止将代码放在 worktree 根目录或其他位置
 
   请执行编码实现:
   1. 读取 {report_dir}/requirements.md
   2. 读取 {report_dir}/task_breakdown.json
-  3. 在 games/{game-name}/ 中完成编码
+  3. 在 {output_dir}/{task-name}/ 中完成编码
   4. 编写单元测试
   5. 运行测试确认通过
   6. 编写 {report_dir}/execution_summary.md

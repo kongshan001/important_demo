@@ -20,6 +20,7 @@ evaluator_prepare_all() {
   local wt_path=$(jq -r '.worktree.path // ""' "$task_file")
   local title=$(jq -r '.title' "$task_file")
   local desc=$(jq -r '.description // ""' "$task_file")
+  local output_dir=$(jq -r '.output_dir // "src"' "$KANBAN_DIR/config.json")
 
   mkdir -p "$report_dir" "$KANBAN_DIR/dispatch"
 
@@ -36,6 +37,7 @@ evaluator_prepare_all() {
       --arg wt_path "$wt_path" \
       --arg report_dir "$report_dir" \
       --arg report_file "${report_dir}/${role}_report.json" \
+      --arg output_dir "$output_dir" \
       --argjson template "$(cat "$template")" \
       '{
         role: $role,
@@ -44,6 +46,7 @@ evaluator_prepare_all() {
         task_description: $desc,
         iteration: ($iter | tonumber),
         worktree_path: $wt_path,
+        output_dir: $output_dir,
         report_dir: $report_dir,
         report_file: $report_file,
         required_fields: $template.required_fields,

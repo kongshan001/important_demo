@@ -167,7 +167,54 @@ kanban_show_task() {
   local task_id="$1"
   local task_file="$KANBAN_DIR/tasks/${task_id}.json"
   [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
-  jq '.' "$task_file"
+
+  local title=$(jq -r '.title' "$task_file")
+  local task_status=$(jq -r '.status' "$task_file")
+  local phase=$(jq -r '.phase // "—"' "$task_file")
+  local iteration=$(jq -r '.iteration // 0' "$task_file")
+
+  echo "=== $task_id: $title ==="
+  echo "Status: $task_status  Phase: $phase  Iteration: $iteration"
+  echo ""
+
+  # 展示子任务进度
+  local subtask_count=$(jq '.task_breakdown.subtasks | length' "$task_file")
+  if [ "$subtask_count" -gt 0 ] 2>/dev/null; then
+    echo "--- Subtasks ($subtask_count) ---"
+    local completed=0
+    for i in $(seq 0 $((subtask_count - 1))); do
+      local st_id=$(jq -r ".task_breakdown.subtasks[$i].id" "$task_file")
+      local st_title=$(jq -r ".task_breakdown.subtasks[$i].title" "$task_file")
+      local st_status=$(jq -r ".task_breakdown.subtasks[$i].status // \"pending\"" "$task_file")
+      local icon=""
+      case "$st_status" in
+        completed)   icon="✅"; completed=$((completed + 1)) ;;
+        in_progress) icon="🔄" ;;
+        failed)      icon="❌" ;;
+        *)           icon="⬜" ;;
+      esac
+      printf "  %-8s %-40s %s %s\n" "$st_id" "$(echo "$st_title" | head -c 40)" "$icon" "$st_status"
+    done
+    echo ""
+    echo "Progress: $completed / $subtask_count completed"
+  else
+    echo "(no subtasks tracked)"
+  fi
+
+  echo ""
+  # 展示评分（如有）
+  local has_scores=$(jq '.scores | length' "$task_file")
+  if [ "$has_scores" -gt 0 ] 2>/dev/null; then
+    echo "--- Scores ---"
+    for role in code_reviewer qa pm designer; do
+      local score=$(jq -r ".scores.${role}.score // \"\"" "$task_file")
+      local passed=$(jq -r ".scores.${role}.passed // \"\"" "$task_file")
+      [ -z "$score" ] && continue
+      local pass_icon=""
+      [ "$passed" = "true" ] && pass_icon="PASS" || pass_icon="FAIL"
+      printf "  %-15s %s  [%s]\n" "$role" "$score" "$pass_icon"
+    done
+  fi
 }
 
 # 处理用户决策
@@ -300,6 +347,45 @@ kanban_prepare_dispatch() {
     }' > "$dispatch_file"
 
   echo "$dispatch_file"
+}
+
+# 从 task_breakdown.json 初始化子任务状态到 TASK-NNN.json
+# 用法: kanban_init_subtasks TASK-001
+kanban_init_subtasks() {
+  local task_id="$1"
+  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  local breakdown_file=$(jq -r '.task_breakdown.file // ""' "$task_file")
+
+  [ -z "$breakdown_file" ] && { echo "WARN: no breakdown file for $task_id"; return 0; }
+  [ ! -f "$breakdown_file" ] && { echo "WARN: $breakdown_file not found"; return 0; }
+
+  local subtasks_with_status=$(jq '[.subtasks[] | {id, title, status: "pending"}]' "$breakdown_file")
+  local count=$(echo "$subtasks_with_status" | jq 'length')
+
+  kanban_update_task "$task_id" \
+    ".task_breakdown.subtasks = $subtasks_with_status"
+
+  echo "Initialized $count subtasks for $task_id"
+}
+
+# 更新单个子任务状态
+# 用法: kanban_update_subtask TASK-001 ST-003 in_progress
+kanban_update_subtask() {
+  local task_id="$1"
+  local subtask_id="$2"
+  local subtask_status="$3"  # pending | in_progress | completed | failed
+  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+
+  [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
+  [ -z "$subtask_status" ] && { echo "ERROR: status required"; return 1; }
+
+  local now=$(date -u +%FT%TZ)
+  local tmp=$(mktemp)
+  jq --arg sid "$subtask_id" --arg st "$subtask_status" --arg t "$now" \
+    '(.task_breakdown.subtasks[] | select(.id == $sid)).status = $st | .updated_at = $t' \
+    "$task_file" > "$tmp" && mv "$tmp" "$task_file"
+
+  echo "Subtask $subtask_id -> $subtask_status"
 }
 
 # === 内部函数 ===

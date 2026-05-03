@@ -85,6 +85,19 @@ workflow_complete_phase() {
   _atomic_jq_write "$task_file" \
     --arg now "$now" --argjson idx "$last_idx" \
     '.history[$idx].status="completed" | .history[$idx].exited_at=$now'
+
+  # Plan 完成时初始化子任务状态追踪
+  local completed_phase=$(jq -r ".history[$last_idx].phase" "$task_file")
+  if [ "$completed_phase" = "plan" ]; then
+    # 更新 task_breakdown.file 指向当前 iteration 的 task_breakdown.json
+    local iter=$(jq -r '.iteration // 1' "$task_file")
+    local breakdown_file="$KANBAN_DIR/reports/${task_id}/iteration-${iter}/task_breakdown.json"
+    if [ -f "$breakdown_file" ]; then
+      _atomic_jq_write "$task_file" --arg bf "$breakdown_file" \
+        '.task_breakdown.file = $bf'
+      kanban_init_subtasks "$task_id"
+    fi
+  fi
 }
 
 # 自迭代判断

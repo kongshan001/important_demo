@@ -102,25 +102,29 @@ kanban_init_env
 5. **按 subtask 逐步调度 executor Agent:**
    - 无依赖的 subtask 可并行执行 (不超过 config.scheduler.max_parallel)
    - 有依赖的 subtask 等待前序完成后串行执行
-   - 每个 subtask 使用 **executor Agent**:
-     ```
-     Agent(subagent_type="executor", mode="bypassPermissions")
-     prompt: 你是 Executor Agent。任务信息:
-     - task_id: {task_id}
-     - subtask: {subtask_id} — {subtask_title}
-     - description: {subtask_description}
-     - worktree_path: {wt_path}
-     - report_dir: {report_dir}
+   - 每个 subtask 的执行流程:
+     a. `kanban_update_subtask "$task_id" "$subtask_id" "in_progress"`
+     b. 调度 **executor Agent**:
+        ```
+        Agent(subagent_type="executor", mode="bypassPermissions")
+        prompt: 你是 Executor Agent。任务信息:
+        - task_id: {task_id}
+        - subtask: {subtask_id} — {subtask_title}
+        - description: {subtask_description}
+        - worktree_path: {wt_path}
+        - report_dir: {report_dir}
 
-     请执行此子任务:
-     1. 读取 {report_dir}/requirements.md 了解整体需求
-     2. 在 {wt_path} 中完成此子任务的编码
-     3. 确认文件已写入: {subtask.estimated_files}
+        请执行此子任务:
+        1. 读取 {report_dir}/requirements.md 了解整体需求
+        2. 在 {wt_path} 中完成此子任务的编码
+        3. 确认文件已写入: {subtask.estimated_files}
 
-     必须产出的文件清单:
-     {subtask.estimated_files 列表}
-     ```
-   - 每个 subtask 完成后检查其 estimated_files 是否已生成
+        必须产出的文件清单:
+        {subtask.estimated_files 列表}
+        ```
+     c. 检查 estimated_files 是否已生成
+     d. 成功 → `kanban_update_subtask "$task_id" "$subtask_id" "completed"`
+     e. 失败 → `kanban_update_subtask "$task_id" "$subtask_id" "failed"`
    - 缺失文件则重试该 subtask (最多 2 次，每次提供更详细提示)
 6. 所有 subtask 完成后，单独调度一个 **报告 Agent**:
    ```

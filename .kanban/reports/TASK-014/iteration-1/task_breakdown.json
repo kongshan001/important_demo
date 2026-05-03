@@ -1,0 +1,114 @@
+{
+  "task_id": "TASK-014",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "创建脚手架: rules 目录 + knowledge-log 模板",
+      "description": "创建 .claude/rules/ 目录、.kanban/knowledge-log.md 初始文件。这些是后续子任务的基础依赖项。rules 目录为空目录占位，knowledge-log.md 包含模板头和种子条目。",
+      "priority": "high",
+      "estimated_files": [
+        ".claude/rules/.gitkeep",
+        ".kanban/knowledge-log.md"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "编写4个 Engineering Rules 文件",
+      "description": "在 .claude/rules/ 下创建4个规则文件: output-dir-convention.md（代码必须放在 config.output_dir/task-name/ 下）、agent-scheduling-coverage.md（评估阶段必须覆盖所有4角色）、documentation-first.md（每阶段必须产出文档）、test-with-code.md（代码变更必须伴随测试）。每个规则文件包含: 规则编号、描述、检查方法、违反后果。",
+      "priority": "high",
+      "estimated_files": [
+        ".claude/rules/output-dir-convention.md",
+        ".claude/rules/agent-scheduling-coverage.md",
+        ".claude/rules/documentation-first.md",
+        ".claude/rules/test-with-code.md"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "扩展 kanban.sh: 知识管理函数 + 进度看板函数",
+      "description": "在 kanban.sh 中新增以下函数: (1) kanban_knowledge_add -- 添加知识条目到 knowledge-log.md，自动编号; (2) kanban_knowledge_list -- 列出所有知识条目或按分类过滤; (3) kanban_knowledge_search -- 按关键词搜索知识条目; (4) kanban_progress -- 从 task JSON 的 history/reports 中提取评分数据，展示迭代评分趋势文本版。所有函数必须遵循现有代码风格（KANBAN_DIR 变量、jq 依赖、mktemp 原子写入）。",
+      "priority": "high",
+      "estimated_files": [
+        ".claude/skills/kanban/lib/kanban.sh"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-004",
+      "title": "创建 Knowledge Manager Agent",
+      "description": "创建 .claude/agents/knowledge-manager.md agent 定义文件。职责: 迭代复盘、经验提取、知识索引维护。工具权限: Read, Glob, Grep, Bash（只读为主），额外允许 Write 但仅限 .kanban/knowledge-log.md。执行时机: evaluate 完成后。输入: 评估报告、execution_pitfalls.md、execution_decisions.md。输出: 更新 knowledge-log.md、生成 retrospective.md。YAML frontmatter 格式与现有 agent 一致。",
+      "priority": "high",
+      "estimated_files": [
+        ".claude/agents/knowledge-manager.md"
+      ],
+      "dependencies": ["ST-001", "ST-003"]
+    },
+    {
+      "id": "ST-005",
+      "title": "创建 Researcher Agent",
+      "description": "创建 .claude/agents/researcher.md agent 定义文件。职责: 技术调研、方案选型、竞品分析。执行时机: plan 阶段可选调用。工具权限: Read, Glob, Grep, Bash, Write。输出: 在 report 目录生成 research_report.md。此 agent 不影响主 FSM 流程，仅作为 plan 阶段的可选增强。YAML frontmatter 格式与现有 agent 一致。",
+      "priority": "medium",
+      "estimated_files": [
+        ".claude/agents/researcher.md"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-006",
+      "title": "扩展 FSM: 新增 retrospective 子阶段",
+      "description": "修改 workflow.json 增加 retrospective 阶段定义（位于 evaluate 之后、user_decision 之前）。修改 workflow.sh 支持 evaluate -> retrospective -> user_decision 的转换链。修改 guard.sh 增加 retrospective 产物检查（要求 retrospective.md 存在）。确保向后兼容: 如果 retrospective 阶段被跳过（旧任务），流程仍可正常运行。",
+      "priority": "medium",
+      "estimated_files": [
+        ".kanban/workflow.json",
+        ".claude/skills/kanban/lib/workflow.sh",
+        ".claude/skills/kanban/lib/guard.sh"
+      ],
+      "dependencies": ["ST-004"]
+    },
+    {
+      "id": "ST-007",
+      "title": "扩展评分追踪: 评分快照写入 history",
+      "description": "修改 evaluator.sh 在 evaluate 阶段完成时将4角色评分快照写入 task JSON 的 history 条目。扩展 workflow_complete_phase 使其在 evaluate 完成时自动记录评分数据。新增 kanban_score_history() 函数到 kanban.sh，展示历史评分对比。",
+      "priority": "low",
+      "estimated_files": [
+        ".claude/skills/kanban/lib/evaluator.sh",
+        ".claude/skills/kanban/lib/kanban.sh"
+      ],
+      "dependencies": ["ST-003", "ST-006"]
+    },
+    {
+      "id": "ST-008",
+      "title": "创建 CLAUDE.md: Iron Rules 系统",
+      "description": "在项目根目录创建 CLAUDE.md 文件，包含10条框架铁律: (1) Guard 不可绕过; (2) 产物完整性不可跳过; (3) 评估必须4角色全覆盖; (4) 热迭代仅限无架构问题; (5) 每阶段必须产出文档; (6) 知识必须沉淀; (7) worktree 必须清理; (8) 自迭代不超过上限; (9) 评分标准严格统一; (10) 变更必须伴随测试。每条铁律包含编号、描述、违反后果。",
+      "priority": "low",
+      "estimated_files": [
+        "CLAUDE.md"
+      ],
+      "dependencies": ["ST-002", "ST-006"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      ".claude/rules/.gitkeep",
+      ".claude/rules/output-dir-convention.md",
+      ".claude/rules/agent-scheduling-coverage.md",
+      ".claude/rules/documentation-first.md",
+      ".claude/rules/test-with-code.md",
+      ".claude/agents/knowledge-manager.md",
+      ".claude/agents/researcher.md",
+      ".kanban/knowledge-log.md",
+      "CLAUDE.md"
+    ],
+    "modified_files": [
+      ".claude/skills/kanban/lib/kanban.sh",
+      ".claude/skills/kanban/lib/workflow.sh",
+      ".claude/skills/kanban/lib/guard.sh",
+      ".claude/skills/kanban/lib/evaluator.sh",
+      ".kanban/workflow.json"
+    ],
+    "test_files": []
+  }
+}

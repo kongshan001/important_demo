@@ -46,41 +46,43 @@ guard_check_transition() {
 # === 层2: Artifact Guard — 必需产物检查 ===
 guard_check_artifacts() {
   local task_id="$1" phase="$2"
-  local iter=$(jq -r '.iteration // 1' "$KANBAN_DIR/tasks/${task_id}.json")
-  local report_dir="$KANBAN_DIR/reports/${task_id}/iteration-${iter}"
+  local tf=$(task_file "$task_id")
+  local iter=$(jq -r '.iteration // 1' "$tf")
+  local rdir=$(report_dir "$task_id" "$iter")
   local missing=""
 
   case "$phase" in
     plan)
-      [ ! -f "${report_dir}/requirements.md" ] && missing="${missing} requirements.md"
-      [ ! -f "${report_dir}/task_breakdown.json" ] && missing="${missing} task_breakdown.json"
+      [ ! -f "${rdir}/requirements.md" ] && missing="${missing} requirements.md"
+      [ ! -f "${rdir}/task_breakdown.json" ] && missing="${missing} task_breakdown.json"
       ;;
     execute)
-      [ ! -f "${report_dir}/execution_summary.md" ] && missing="${missing} execution_summary.md"
-      [ ! -f "${report_dir}/execution_pitfalls.md" ] && missing="${missing} execution_pitfalls.md"
-      [ ! -f "${report_dir}/execution_decisions.md" ] && missing="${missing} execution_decisions.md"
+      [ ! -f "${rdir}/execution_summary.md" ] && missing="${missing} execution_summary.md"
+      [ ! -f "${rdir}/execution_pitfalls.md" ] && missing="${missing} execution_pitfalls.md"
+      [ ! -f "${rdir}/execution_decisions.md" ] && missing="${missing} execution_decisions.md"
       ;;
     evaluate)
       for role in code_reviewer qa pm designer; do
-        [ ! -f "${report_dir}/${role}_report.json" ] && missing="${missing} ${role}_report.json"
+        [ ! -f "${rdir}/${role}_report.json" ] && missing="${missing} ${role}_report.json"
       done
       ;;
     retrospective)
-      [ ! -f "${report_dir}/retrospective.md" ] && missing="${missing} retrospective.md"
+      [ ! -f "${rdir}/retrospective.md" ] && missing="${missing} retrospective.md"
       ;;
   esac
 
   echo "$missing" | xargs
 }
 
-# === 层3: Score Validator — 评估报告完整性检查 ===
+# === 层3: Score Validator -- 评估报告完整性检查 ===
 guard_check_evaluation() {
   local task_id="$1"
-  local iter=$(jq -r '.iteration // 1' "$KANBAN_DIR/tasks/${task_id}.json")
-  local report_dir="$KANBAN_DIR/reports/${task_id}/iteration-${iter}"
+  local tf=$(task_file "$task_id")
+  local iter=$(jq -r '.iteration // 1' "$tf")
+  local rdir=$(report_dir "$task_id" "$iter")
 
   for role in code_reviewer qa pm designer; do
-    local report="${report_dir}/${role}_report.json"
+    local report="${rdir}/${role}_report.json"
     [ ! -f "$report" ] && echo "missing_report:${role}" && return 1
 
     # 评分必须存在
@@ -122,9 +124,9 @@ guard_check_evaluation() {
 # 返回: 0=通过, 1=不通过
 guard_check() {
   local task_id="$1" from="$2" to="$3"
-  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  local tf=$(task_file "$task_id")
 
-  [ ! -f "$task_file" ] && { echo "FAIL:task_not_found:${task_id}"; return 1; }
+  [ ! -f "$tf" ] && { echo "FAIL:task_not_found:${task_id}"; return 1; }
 
   # 1. 阶段顺序合法性
   if ! guard_check_transition "$from" "$to"; then
@@ -134,7 +136,7 @@ guard_check() {
 
   # 2. phase_lock 一致性 (from 为空时跳过，用于初始进入 plan)
   if [ -n "$from" ]; then
-    local lock=$(jq -r '.phase_lock // ""' "$task_file")
+    local lock=$(jq -r '.phase_lock // ""' "$tf")
     if [ "$lock" != "$from" ]; then
       echo "FAIL:phase_lock_mismatch:expected=${lock},got=${from}"
       return 1
@@ -159,6 +161,181 @@ guard_check() {
     fi
   fi
 
+  # 5. worktree 存在性检查: 进入 execute 阶段时必须存在 worktree
+  if [ "$to" = "execute" ]; then
+    local wt_path=$(jq -r '.worktree.path // ""' "$tf")
+    if [ -z "$wt_path" ] || [ ! -d "$wt_path" ]; then
+      echo "FAIL:worktree_not_found:${wt_path:-empty}"
+      return 1
+    fi
+    # 验证是有效 git worktree
+    if ! git -C "$wt_path" rev-parse --git-dir >/dev/null 2>&1; then
+      echo "FAIL:worktree_invalid:${wt_path}"
+      return 1
+    fi
+  fi
+
   echo "PASS"
   return 0
+}
+
+# === ST-013: Plan 质量门禁 ===
+# guard_check_plan_quality(task_id, report_dir)
+# 对 Plan 产物进行结构性质量评分
+# 评分维度 (每项 0-10 分):
+#   1. requirement_clarity: requirements.md 是否包含功能需求/非功能需求/验收标准
+#   2. technical_feasibility: 技术约束和 estimated_files 是否具体
+#   3. task_decomposition: subtask 数量/字段/依赖关系合理性
+#   4. acceptance_criteria: 验收标准是否可验证
+# 输出: JSON 格式 {pass:bool, total_score:float, dimensions:{...}, issues:[]}
+# 返回: 0=pass, 1=fail
+guard_check_plan_quality() {
+  local task_id="$1"
+  local rdir="$2"
+
+  # 如果未传入 report_dir，自动计算
+  if [ -z "$rdir" ]; then
+    local tf_path=$(task_file "$task_id")
+    local iter=$(jq -r '.iteration // 1' "$tf_path")
+    rdir=$(report_dir "$task_id" "$iter")
+  fi
+
+  local req_file="$rdir/requirements.md"
+  local breakdown_file="$rdir/task_breakdown.json"
+  local issues="[]"
+
+  # === 维度1: 需求清晰度 ===
+  local req_score=0
+  if [ -f "$req_file" ]; then
+    # 检查功能需求标题
+    if grep -qi "功能需求\|functional" "$req_file" 2>/dev/null; then
+      req_score=$((req_score + 3))
+    else
+      issues=$(echo "$issues" | jq '. + ["requirements:missing_functional_requirements"]')
+    fi
+    # 检查非功能需求标题
+    if grep -qi "非功能需求\|non-functional\|NFR" "$req_file" 2>/dev/null; then
+      req_score=$((req_score + 3))
+    else
+      issues=$(echo "$issues" | jq '. + ["requirements:missing_non_functional_requirements"]')
+    fi
+    # 检查验收标准标题
+    if grep -qi "验收标准\|acceptance" "$req_file" 2>/dev/null; then
+      req_score=$((req_score + 4))
+    else
+      issues=$(echo "$issues" | jq '. + ["requirements:missing_acceptance_criteria"]')
+    fi
+  else
+    issues=$(echo "$issues" | jq '. + ["requirements:file_not_found"]')
+  fi
+
+  # === 维度2: 技术可行性 ===
+  local tech_score=0
+  if [ -f "$breakdown_file" ]; then
+    # 检查技术约束
+    if [ -f "$req_file" ] && grep -qi "技术约束\|technical.constraint\|TC-" "$req_file" 2>/dev/null; then
+      tech_score=$((tech_score + 5))
+    else
+      issues=$(echo "$issues" | jq '. + ["technical:missing_constraints"]')
+    fi
+    # 检查 subtask 的 estimated_files 是否具体
+    local files_with_est=$(jq '[.subtasks[] | select(.estimated_files | length > 0)] | length' "$breakdown_file" 2>/dev/null || echo 0)
+    local total_subtasks=$(jq '.subtasks | length' "$breakdown_file" 2>/dev/null || echo 0)
+    if [ "$total_subtasks" -gt 0 ] && [ "$files_with_est" -ge "$total_subtasks" ]; then
+      tech_score=$((tech_score + 5))
+    elif [ "$files_with_est" -gt 0 ]; then
+      tech_score=$((tech_score + 2))
+      issues=$(echo "$issues" | jq '. + ["technical:some_subtasks_missing_estimated_files"]')
+    else
+      issues=$(echo "$issues" | jq '. + ["technical:no_estimated_files"]')
+    fi
+  else
+    issues=$(echo "$issues" | jq '. + ["technical:breakdown_not_found"]')
+  fi
+
+  # === 维度3: 任务拆解合理性 ===
+  local decomp_score=0
+  if [ -f "$breakdown_file" ]; then
+    local subtask_count=$(jq '.subtasks | length' "$breakdown_file" 2>/dev/null || echo 0)
+    if [ "$subtask_count" -ge 1 ]; then
+      decomp_score=$((decomp_score + 3))
+    else
+      issues=$(echo "$issues" | jq '. + ["decomposition:no_subtasks"]')
+    fi
+    # 检查每个 subtask 有必要字段
+    local subtasks_with_fields=$(jq '[.subtasks[] | select(.id != null and .title != null and .description != null)] | length' "$breakdown_file" 2>/dev/null || echo 0)
+    if [ "$subtask_count" -gt 0 ] && [ "$subtasks_with_fields" -eq "$subtask_count" ]; then
+      decomp_score=$((decomp_score + 4))
+    else
+      decomp_score=$((decomp_score + 1))
+      issues=$(echo "$issues" | jq '. + ["decomposition:subtasks_missing_required_fields"]')
+    fi
+    # 检查依赖无环 (简单检查: 无循环自引用)
+    local self_deps=$(jq '[.subtasks[] | select(.dependencies // [] | contains([.id]))] | length' "$breakdown_file" 2>/dev/null || echo 0)
+    if [ "$self_deps" -eq 0 ]; then
+      decomp_score=$((decomp_score + 3))
+    else
+      issues=$(echo "$issues" | jq '. + ["decomposition:circular_self_dependency"]')
+    fi
+  fi
+
+  # === 维度4: 验收标准完整性 ===
+  local ac_score=0
+  if [ -f "$req_file" ]; then
+    # 统计验收标准条目数 (以 AC- 或 ### AC 开头的行)
+    local ac_count=$(grep -c "^- AC-\|^### AC-\|^AC-\|^- \*\*AC-" "$req_file" 2>/dev/null || echo 0)
+    if [ "$ac_count" -ge 3 ]; then
+      ac_score=10
+    elif [ "$ac_count" -ge 1 ]; then
+      ac_score=6
+    else
+      # 回退: 检查 "验收标准" 标题下是否有内容
+      local ac_section_lines=$(sed -n '/^## 验收标准/,/^## /{ /^## /!p; }' "$req_file" 2>/dev/null | grep -c "." || echo 0)
+      if [ "$ac_section_lines" -ge 3 ]; then
+        ac_score=7
+      else
+        ac_score=2
+        issues=$(echo "$issues" | jq '. + ["acceptance:insufficient_criteria"]')
+      fi
+    fi
+  fi
+
+  # === 计算总分 ===
+  local total_score=$(echo "scale=2; ($req_score + $tech_score + $decomp_score + $ac_score) / 4" | bc 2>/dev/null || echo "0")
+
+  # 获取 pass_threshold
+  local threshold=$(jq -r '.phases[] | select(.id=="plan") | .quality_gate.pass_threshold // 9.0' "$KANBAN_DIR/workflow.json" 2>/dev/null || echo "9.0")
+  local is_pass="true"
+  if [ "$(echo "$total_score < $threshold" | bc 2>/dev/null || echo 1)" = "1" ]; then
+    is_pass="false"
+  fi
+
+  # 输出 JSON 报告
+  jq -n \
+    --argjson pass "$is_pass" \
+    --argjson total "$total_score" \
+    --argjson req_s "$req_score" \
+    --argjson tech_s "$tech_score" \
+    --argjson decomp_s "$decomp_score" \
+    --argjson ac_s "$ac_score" \
+    --argjson issues "$issues" \
+    --arg threshold "$threshold" \
+    '{
+      pass: $pass,
+      total_score: $total,
+      threshold: ($threshold | tonumber),
+      dimensions: {
+        requirement_clarity: $req_s,
+        technical_feasibility: $tech_s,
+        task_decomposition: $decomp_s,
+        acceptance_criteria: $ac_s
+      },
+      issues: $issues
+    }'
+
+  if [ "$is_pass" = "true" ]; then
+    return 0
+  else
+    return 1
+  fi
 }

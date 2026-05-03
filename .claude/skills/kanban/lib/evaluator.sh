@@ -11,22 +11,25 @@ SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # 评估入口: 为每个角色准备调度上下文
 evaluator_prepare_all() {
   local task_id="$1"
-  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  local tf=$(task_file "$task_id")
 
-  [ ! -f "$task_file" ] && { echo "ERROR: $task_id not found"; return 1; }
+  [ ! -f "$tf" ] && { echo "ERROR: $task_id not found"; return 1; }
 
-  local iter=$(jq -r '.iteration // 1' "$task_file")
-  local report_dir="$KANBAN_DIR/reports/${task_id}/iteration-${iter}"
-  local wt_path=$(jq -r '.worktree.path // ""' "$task_file")
-  local title=$(jq -r '.title' "$task_file")
-  local desc=$(jq -r '.description // ""' "$task_file")
+  local iter=$(jq -r '.iteration // 1' "$tf")
+  local rdir=$(report_dir "$task_id" "$iter")
+  local wt_path=$(jq -r '.worktree.path // ""' "$tf")
+  local title=$(jq -r '.title' "$tf")
+  local desc=$(jq -r '.description // ""' "$tf")
   local output_dir=$(jq -r '.output_dir // "src"' "$KANBAN_DIR/config.json")
 
-  mkdir -p "$report_dir" "$KANBAN_DIR/dispatch"
+  mkdir -p "$rdir"
+
+  local ddir=$(dispatch_dir "$task_id")
+  mkdir -p "$ddir"
 
   for role in code_reviewer qa pm designer; do
     local template="$SKILL_DIR/templates/reports/${role}.json"
-    local dispatch_file="$KANBAN_DIR/dispatch/${task_id}-${role}.json"
+    local dispatch_file="$ddir/${task_id}-${role}.json"
 
     jq -n \
       --arg role "$role" \
@@ -35,8 +38,8 @@ evaluator_prepare_all() {
       --arg desc "$desc" \
       --arg iter "$iter" \
       --arg wt_path "$wt_path" \
-      --arg report_dir "$report_dir" \
-      --arg report_file "${report_dir}/${role}_report.json" \
+      --arg report_dir "$rdir" \
+      --arg report_file "${rdir}/${role}_report.json" \
       --arg output_dir "$output_dir" \
       --argjson template "$(cat "$template")" \
       '{
@@ -60,11 +63,11 @@ evaluator_prepare_all() {
 # 检查是否全部通过 (≥ pass_threshold)
 evaluator_check_pass() {
   local task_id="$1"
-  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  local tf=$(task_file "$task_id")
   local threshold=$(jq -r '.phases[2].pass_threshold // 9.0' "$KANBAN_DIR/workflow.json")
 
   for role in code_reviewer qa pm designer; do
-    local score=$(jq -r ".scores.${role}.score // 0" "$task_file")
+    local score=$(jq -r ".scores.${role}.score // 0" "$tf")
     if [ "$(echo "$score < $threshold" | bc 2>/dev/null || echo 1)" = "1" ]; then
       echo "FAIL:${role}:score=${score}<${threshold}"
       return 1
@@ -77,13 +80,13 @@ evaluator_check_pass() {
 # 汇总当前轮评分
 evaluator_collect_scores() {
   local task_id="$1"
-  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  local tf=$(task_file "$task_id")
 
   echo "=== $task_id Scores ==="
   local sum=0 count=0
   for role in code_reviewer qa pm designer; do
-    local score=$(jq -r ".scores.${role}.score // \"N/A\"" "$task_file")
-    local passed=$(jq -r ".scores.${role}.passed // false" "$task_file")
+    local score=$(jq -r ".scores.${role}.score // \"N/A\"" "$tf")
+    local passed=$(jq -r ".scores.${role}.passed // false" "$tf")
     echo "  ${role}: ${score} (${passed})"
     if [[ "$score" != "N/A" && "$score" != "null" ]]; then
       sum=$(echo "$sum + $score" | bc 2>/dev/null || echo "0")
@@ -116,8 +119,8 @@ evaluator_record_score() {
     ".scores.${role}={score:${score}, passed:${passed}, report:\"${report_file}\"}"
 
   # 追加评分快照到 history 数组
-  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
-  local iter=$(jq -r '.iteration // 1' "$task_file")
+  local tf=$(task_file "$task_id")
+  local iter=$(jq -r '.iteration // 1' "$tf")
   local now=$(date -u +%FT%TZ)
   local tmp=$(mktemp)
   jq --arg role "$role" \
@@ -131,7 +134,7 @@ evaluator_record_score() {
        "role": $role,
        "score": $score,
        "timestamp": $now
-     }]' "$task_file" > "$tmp" && mv "$tmp" "$task_file"
+     }]' "$tf" > "$tmp" && mv "$tmp" "$tf"
 
   echo "Recorded: ${role} = ${score} (${passed})"
 }

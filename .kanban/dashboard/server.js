@@ -56,7 +56,7 @@ function readAllTasks() {
     try {
       const data = JSON.parse(fs.readFileSync(path.join(tasksDir, f), 'utf-8'));
       return {
-        id: data.id,
+        id: data.id || f.replace('.json', ''),
         status: data.status,
         phase: data.phase,
         phase_lock: data.phase_lock,
@@ -251,7 +251,7 @@ app.get('/api/tasks', (req, res) => {
     const tasks = files.map(f => {
       const data = JSON.parse(fs.readFileSync(path.join(tasksDir, f), 'utf-8'));
       return {
-        id: data.id,
+        id: data.id || f.replace('.json', ''),
         title: data.title,
         description: data.description,
         status: data.status,
@@ -277,6 +277,7 @@ app.get('/api/tasks/:id', (req, res) => {
       return res.status(404).json({ error: 'Task not found' });
     }
     const data = JSON.parse(fs.readFileSync(taskPath, 'utf-8'));
+    if (!data.id) data.id = req.params.id;
 
     // Collect evaluation reports
     const reports = [];

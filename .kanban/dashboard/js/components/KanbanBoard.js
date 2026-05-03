@@ -172,8 +172,8 @@ export const KanbanBoard = {
                   <span class="eval-role-name">{{ r.role }}</span>
                   <span class="eval-score-badge" :class="scoreClass(r.score)">{{ r.score }}</span>
                 </div>
-                <span class="eval-pass-fail" :class="r.pass ? 'eval-pass' : 'eval-fail'">
-                  {{ r.pass ? 'PASS' : 'FAIL' }}
+                <span class="eval-pass-fail" :class="r.passed ? 'eval-pass' : 'eval-fail'">
+                  {{ r.passed ? 'PASS' : 'FAIL' }}
                 </span>
               </div>
 

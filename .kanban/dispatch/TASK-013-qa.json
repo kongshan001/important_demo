@@ -1,0 +1,34 @@
+{
+  "role": "qa",
+  "task_id": "TASK-013",
+  "task_title": "迭代优化Dashboard可视化界面",
+  "task_description": "对已完成的dashboard进行功能增强和体验优化，包括但不限于：1) 任务详情面板增强（显示完整评估报告内容而非原始JSON）2) 看板列支持拖拽或排序 3) Config查看器支持折叠展开 4) Docs文件树支持子目录折叠 5) 响应式布局适配 6) 暗色/亮色主题切换 7) 搜索和筛选功能 8) 更丰富的数据统计和图表",
+  "iteration": 2,
+  "worktree_path": "/Users/ks_128/Documents/important_demo/.kanban/worktrees/feature/TASK-013-迭代优化dashboard可视化",
+  "output_dir": "games",
+  "report_dir": ".kanban/reports/TASK-013/iteration-2",
+  "report_file": ".kanban/reports/TASK-013/iteration-2/qa_report.json",
+  "required_fields": [
+    "score",
+    "improvements",
+    "risks",
+    "missing_tests",
+    "test_coverage"
+  ],
+  "schema": {
+    "score": "number (0-10)",
+    "improvements": "array of strings (改善建议)",
+    "risks": "array of strings (风险点)",
+    "missing_tests": "array of objects {type: unit|integration, description, reason}",
+    "test_coverage": {
+      "line_rate": "number (0-1)",
+      "branch_rate": "number (0-1)",
+      "pass_rate": "number (0-1)"
+    },
+    "test_results": {
+      "total": "number",
+      "passed": "number",
+      "failed": "number"
+    }
+  }
+}

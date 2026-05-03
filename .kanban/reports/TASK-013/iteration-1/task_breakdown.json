@@ -1,0 +1,94 @@
+{
+  "task_id": "TASK-013",
+  "iteration": 1,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "CSS 变量化与暗色主题基础设施",
+      "description": "将 style.css 中所有硬编码颜色值提取为 CSS 自定义属性，在 :root 定义亮色主题变量，在 [data-theme='dark'] 定义暗色主题变量。更新所有选择器使用 var(--xxx) 引用。在 index.html 的 body 上添加 data-theme 属性支持。在 top-bar 中添加主题切换按钮的样式。添加响应式断点的媒体查询基础结构。此任务是所有后续前端优化的基础。",
+      "priority": "high",
+      "estimated_files": [
+        "dashboard/css/style.css",
+        "dashboard/index.html"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "主题切换逻辑与 top-bar 控件",
+      "description": "在 app.js 中添加主题状态管理（ref），实现 toggle 逻辑，读写 localStorage 持久化。在 top-bar 右侧渲染主题切换按钮（太阳/月亮 SVG 图标）。根据主题状态设置 document.documentElement.dataset.theme。此任务依赖 ST-001 的 CSS 变量系统。",
+      "priority": "high",
+      "estimated_files": [
+        "dashboard/js/app.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-003",
+      "title": "任务详情面板 -- 评估报告结构化展示",
+      "description": "重构 KanbanBoard.js 中的任务详情面板。将评估报告的 JSON.stringify 替换为结构化展示：(1) 每个 role 显示为卡片，标题行含角色名+总评分+pass/fail 状态；(2) 展开后列出各 dimensions 的评分条（带颜色分级：>=9 绿色，>=7 黄色，<7 红色）和 findings/issues 文本列表；(3) findings 用绿色图标标记，issues 用橙色图标标记；(4) 需要同时添加对应的 CSS 样式到 style.css。此任务是本次迭代最高优先级的功能改进。",
+      "priority": "high",
+      "estimated_files": [
+        "dashboard/js/components/KanbanBoard.js",
+        "dashboard/css/style.css"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-004",
+      "title": "Config 查看器 JSON 折叠/展开",
+      "description": "重写 ConfigViewer.js 中的 JSON 渲染逻辑。将 syntaxHighlight 函数改造为递归渲染函数，为对象和数组节点生成可折叠的 HTML 结构（含 data-path 属性和折叠指示符）。使用事件委托在 json-viewer 容器上监听点击事件，切换 .json-collapsed 类。折叠时显示 {N keys} 或 [N items] 占位文本。已有的 CSS 样式类（.json-collapsible, .json-collapsed, .json-toggle）可复用。",
+      "priority": "medium",
+      "estimated_files": [
+        "dashboard/js/components/ConfigViewer.js"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-005",
+      "title": "任务搜索与筛选功能",
+      "description": "在 KanbanBoard.js 中添加搜索栏（输入框）和阶段筛选下拉（多选 checkbox 组）。实现 computed 属性过滤 tasks：按关键词匹配 id 或 title（不区分大小写），按选中阶段筛选。搜索栏放置在看板列上方的一行工具栏中。同步筛选状态到 URL hash 查询参数，页面加载时从 URL 恢复筛选状态。添加工具栏和筛选控件的 CSS 样式。",
+      "priority": "medium",
+      "estimated_files": [
+        "dashboard/js/components/KanbanBoard.js",
+        "dashboard/css/style.css"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-006",
+      "title": "DocReader 文件树与目录折叠",
+      "description": "在 DocReader.js 中将扁平的 docs 数组转换为树形结构。新增 buildFileTree 工具函数，根据 path 字段（含目录路径）构建嵌套对象。树节点分两种: directory（可折叠，显示文件夹图标）和 file（可点击，显示文档图标）。默认展开第一级目录。添加树形缩进样式和折叠动画到 style.css。",
+      "priority": "medium",
+      "estimated_files": [
+        "dashboard/js/components/DocReader.js",
+        "dashboard/css/style.css"
+      ],
+      "dependencies": ["ST-001"]
+    },
+    {
+      "id": "ST-007",
+      "title": "响应式布局适配",
+      "description": "在 style.css 中添加 @media (max-width: 768px) 媒体查询块。包括: (1) 侧边栏改为固定定位 + transform: translateX(-100%) 隐藏，添加 .sidebar-open 类时滑入；(2) 添加汉堡菜单按钮（在 top-bar 左侧）控制侧边栏开关；(3) 看板列改为垂直堆叠；(4) 任务详情面板改为全屏覆盖（width: 100%）；(5) Docs 布局改为上下堆叠。在 app.js 中添加侧边栏开关状态和汉堡按钮渲染。",
+      "priority": "medium",
+      "estimated_files": [
+        "dashboard/css/style.css",
+        "dashboard/js/app.js"
+      ],
+      "dependencies": ["ST-001", "ST-002"]
+    }
+  ],
+  "file_plan": {
+    "new_files": [],
+    "modified_files": [
+      "dashboard/index.html",
+      "dashboard/css/style.css",
+      "dashboard/js/app.js",
+      "dashboard/js/components/KanbanBoard.js",
+      "dashboard/js/components/ConfigViewer.js",
+      "dashboard/js/components/DocReader.js"
+    ],
+    "test_files": []
+  },
+  "notes": "本次迭代不修改 server.js 和 api.js，所有改动集中在前端 CSS 和 Vue 组件层。服务端 API 已提供足够的数据支撑。不新增文件，所有改动在现有文件内完成。"
+}

@@ -1,0 +1,64 @@
+{
+  "task_id": "TASK-013",
+  "iteration": 2,
+  "subtasks": [
+    {
+      "id": "ST-001",
+      "title": "修复服务端安全漏洞（XSS + 路径遍历）",
+      "description": "修复 server.js 中的两个 CRITICAL 安全漏洞：(1) 添加 DOMPurify 对 marked() 输出的 HTML 进行净化，防止 XSS 攻击；(2) 在 /api/docs/* 路由中添加路径遍历防护，验证 resolved path 在 docs 目录内。同时将 require('marked') 移到文件顶层。",
+      "priority": "high",
+      "estimated_files": [
+        "dashboard/server.js",
+        "dashboard/package.json"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-002",
+      "title": "移除 v-click-outside 死指令引用",
+      "description": "从 KanbanBoard.js 模板中移除 v-click-outside=\"closeFilterMenu\" 指令引用。该指令从未注册，是死代码。现有的 @click=\"closeFilterMenu\" 在 kanban-columns 上已实现点击外部关闭效果。这是纯模板修改，不改变功能行为。",
+      "priority": "high",
+      "estimated_files": [
+        "dashboard/js/components/KanbanBoard.js"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "ST-003",
+      "title": "提取 composable 函数拆分 KanbanBoard",
+      "description": "将 KanbanBoard.js（372行）拆分为 3 个 composable 函数：(1) useSearchFilter.js - 搜索查询、阶段筛选、URL 同步（searchQuery, selectedPhases, filterMenuOpen, restoreFilterFromURL, syncFilterToURL, filteredTasks, togglePhase, toggleFilterMenu, closeFilterMenu）；(2) useReportViewer.js - 报告展示状态管理（selectedIteration, expandedReports, iterationReports, currentIterationReports, toggleReport, isReportExpanded, scoreClass, getDimensions）；(3) useTaskDetail.js - 任务详情面板（selectedTask, taskDetail, openDetail, closeDetail）。KanbanBoard.js 主文件仅保留组件定义、columns 常量、formatPhase/avgScore 辅助函数和模板。必须确保功能完全等价。",
+      "priority": "medium",
+      "estimated_files": [
+        "dashboard/js/composables/useSearchFilter.js",
+        "dashboard/js/composables/useReportViewer.js",
+        "dashboard/js/composables/useTaskDetail.js",
+        "dashboard/js/components/KanbanBoard.js"
+      ],
+      "dependencies": ["ST-002"]
+    },
+    {
+      "id": "ST-004",
+      "title": "JSON 查看器颜色 CSS 变量化 + 清理死代码",
+      "description": "两部分工作：(1) 在 :root 中定义 --json-key-color、--json-string-color、--json-number-color、--json-bool-color、--json-null-color、--json-bracket-color、--json-toggle-color 等 CSS 自定义属性。将 style.css 中 .json-key/.json-string/.json-number/.json-bool/.json-null/.json-bracket/.json-toggle 的硬编码颜色改为 var() 引用。在 [data-theme='dark'] 中提供对应的暗色值。(2) 清理死代码：移除 .doc-item、.doc-item:hover、.doc-item.active（已被 .tree-file-item 替代）、.report-collapsible summary、.report-content（已被 .eval-report-* 替代）规则。",
+      "priority": "medium",
+      "estimated_files": [
+        "dashboard/css/style.css"
+      ],
+      "dependencies": []
+    }
+  ],
+  "file_plan": {
+    "new_files": [
+      "dashboard/js/composables/useSearchFilter.js",
+      "dashboard/js/composables/useReportViewer.js",
+      "dashboard/js/composables/useTaskDetail.js"
+    ],
+    "modified_files": [
+      "dashboard/server.js",
+      "dashboard/package.json",
+      "dashboard/js/components/KanbanBoard.js",
+      "dashboard/css/style.css"
+    ],
+    "test_files": []
+  }
+}

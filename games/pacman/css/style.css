@@ -1,0 +1,94 @@
+/* Pac-Man - Dark Theme Stylesheet */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background-color: #0f0f23;
+  color: #e0e0e0;
+  font-family: 'Courier New', monospace;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+#game-container {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  padding: 20px;
+}
+
+#game-canvas {
+  border: 2px solid #1a1a3e;
+  border-radius: 4px;
+  background-color: #0f0f23;
+}
+
+#side-panel {
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px;
+  background-color: #111128;
+  border: 1px solid #1a1a3e;
+  border-radius: 4px;
+}
+
+#game-title {
+  font-size: 24px;
+  text-align: center;
+  color: #f1c40f;
+  text-shadow: 0 0 10px rgba(241, 196, 15, 0.5);
+  letter-spacing: 4px;
+}
+
+#level-info {
+  text-align: center;
+}
+
+#level-name {
+  font-size: 14px;
+  color: #bdc3c7;
+}
+
+#stats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#score-display,
+#high-score-display,
+#lives-display {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background-color: #0f0f23;
+  border-radius: 3px;
+}
+
+.stat-label {
+  color: #7f8c8d;
+  font-size: 12px;
+}
+
+.stat-value {
+  color: #ecf0f1;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+#controls-hint {
+  font-size: 11px;
+  color: #555;
+  line-height: 1.6;
+  text-align: center;
+  margin-top: 8px;
+}

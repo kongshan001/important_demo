@@ -1,0 +1,32 @@
+/* Flappy Bird - Dark Night Sky Theme */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background-color: #0a0a1a;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+}
+
+#game-container {
+  position: relative;
+  width: 400px;
+  height: 600px;
+  border: 2px solid #1a1a3e;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 0 30px rgba(100, 100, 255, 0.15);
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

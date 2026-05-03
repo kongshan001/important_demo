@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Tetris</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    <div id="side-panel">
+      <div id="next-piece-container">
+        <h3>NEXT</h3>
+        <canvas id="next-canvas"></canvas>
+      </div>
+      <div id="score-container">
+        <div class="info-item">
+          <span class="label">SCORE</span>
+          <span id="score-value" class="value">0</span>
+        </div>
+        <div class="info-item">
+          <span class="label">LEVEL</span>
+          <span id="level-value" class="value">1</span>
+        </div>
+        <div class="info-item">
+          <span class="label">LINES</span>
+          <span id="lines-value" class="value">0</span>
+        </div>
+        <div class="info-item">
+          <span class="label">HIGH SCORE</span>
+          <span id="high-score-value" class="value">0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

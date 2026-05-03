@@ -1,0 +1,134 @@
+/* Dark theme for Tetris */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: linear-gradient(135deg, #0a0a1a 0%, #1a0a2e 50%, #0a0a1a 100%);
+  color: #e0e0e0;
+  font-family: 'Courier New', monospace;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+#game-container {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+#game-canvas {
+  border: 2px solid #333366;
+  border-radius: 4px;
+  box-shadow: 0 0 20px rgba(80, 60, 200, 0.3), inset 0 0 20px rgba(0, 0, 0, 0.5);
+}
+
+#side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 140px;
+}
+
+#next-piece-container {
+  background: rgba(20, 15, 40, 0.8);
+  border: 1px solid #333366;
+  border-radius: 4px;
+  padding: 10px;
+  text-align: center;
+}
+
+#next-piece-container h3 {
+  color: #8888cc;
+  font-size: 14px;
+  margin-bottom: 8px;
+  letter-spacing: 2px;
+}
+
+#next-canvas {
+  display: block;
+  margin: 0 auto;
+}
+
+#score-container {
+  background: rgba(20, 15, 40, 0.8);
+  border: 1px solid #333366;
+  border-radius: 4px;
+  padding: 15px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.info-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.info-item .label {
+  color: #6666aa;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.info-item .value {
+  color: #00ffaa;
+  font-size: 20px;
+  font-weight: bold;
+  text-shadow: 0 0 10px rgba(0, 255, 170, 0.5);
+}
+
+/* Touch controls for mobile */
+#touch-controls {
+  display: none;
+  position: fixed;
+  bottom: 20px;
+  left: 0;
+  right: 0;
+  justify-content: center;
+  gap: 10px;
+  z-index: 10;
+}
+
+.touch-btn {
+  width: 60px;
+  height: 60px;
+  background: rgba(80, 60, 200, 0.3);
+  border: 1px solid #5555aa;
+  border-radius: 8px;
+  color: #aaaadd;
+  font-size: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.touch-btn:active {
+  background: rgba(80, 60, 200, 0.6);
+}
+
+@media (max-width: 600px) {
+  #game-container {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #side-panel {
+    flex-direction: row;
+    width: auto;
+  }
+
+  #touch-controls {
+    display: flex;
+  }
+}

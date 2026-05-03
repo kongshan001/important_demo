@@ -1,0 +1,13 @@
+{
+  "name": "game2048",
+  "version": "1.0.0",
+  "description": "2048 number merging game - DOM + CSS Grid based",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "vitest": "^3.1.1"
+  }
+}

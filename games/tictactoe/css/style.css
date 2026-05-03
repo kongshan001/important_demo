@@ -1,0 +1,133 @@
+/* === Dark Theme Variables === */
+:root {
+  --bg-primary: #1a1a2e;
+  --bg-secondary: #16213e;
+  --bg-panel: #0f3460;
+  --text-primary: #e0e0e0;
+  --text-secondary: #a0a0a0;
+  --text-accent: #4fc3f7;
+  --border-color: #2a2a4a;
+  --hover-color: #1a3a6a;
+  --marker-x-color: #4fc3f7;
+  --marker-o-color: #ef5350;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+#app {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+#gameCanvas {
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  cursor: pointer;
+  display: block;
+}
+
+#sidePanel {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 20px;
+  width: 220px;
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-accent);
+  text-align: center;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 12px;
+}
+
+.panel-section {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.panel-section h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+.panel-section .info-line {
+  padding: 4px 0;
+  color: var(--text-primary);
+}
+
+.panel-section .info-line.highlight {
+  color: var(--text-accent);
+  font-weight: 600;
+}
+
+.panel-section .key-hint {
+  display: inline-block;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 12px;
+  font-family: monospace;
+  color: var(--text-secondary);
+  margin-right: 4px;
+}
+
+.panel-section .control-line {
+  padding: 3px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.panel-section .control-line.disabled {
+  opacity: 0.3;
+}
+
+.score-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  color: var(--text-primary);
+}
+
+.score-row .label {
+  font-weight: 600;
+}
+
+.score-row.player-x .label {
+  color: var(--marker-x-color);
+}
+
+.score-row.player-o .label {
+  color: var(--marker-o-color);
+}
+
+.score-row.draw .label {
+  color: var(--text-secondary);
+}

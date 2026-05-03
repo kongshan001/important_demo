@@ -27,12 +27,13 @@ description: "多 Agent 看板编排系统 — 任务创建、FSM 工作流、�
 
 ## 环境设置
 
-每次执行前，source 所有 lib/*.sh:
+每次执行前，source 核心库 (自动加载所有依赖):
 
 ```bash
 KANBAN_DIR=".kanban"
-SKILL_DIR="$(dirname "$0")"
-for lib in "$SKILL_DIR"/lib/*.sh; do source "$lib"; done
+SKILL_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SKILL_DIR/lib/kanban.sh"
+kanban_init_env
 ```
 
 ---
@@ -93,18 +94,49 @@ for lib in "$SKILL_DIR"/lib/*.sh; do source "$lib"; done
    worktree_create "$task_id" "$(jq -r '.worktree.branch' .kanban/tasks/${task_id}.json)"
    ```
 2. `workflow_transition "$task_id" "execute"`
-3. 读取 Plan 产物 (requirements.md, task_breakdown.json)
-4. 使用 **executor Agent** (原生 `.claude/agents/executor.md`) 执行编码:
-   - 传入: task_id, title, description, worktree_path, report_dir, iteration
-   - Agent 读取 requirements.md 和 task_breakdown.json
-   - 在 worktree_path 中编码实现 + 测试
-   - 产出 `execution_summary.md`, `execution_pitfalls.md`, `execution_decisions.md`
-5. 检查产物:
+3. 准备调度上下文:
+   ```bash
+   dispatch_file=$(kanban_prepare_dispatch "$task_id")
+   ```
+4. 读取 Plan 产物 (requirements.md, task_breakdown.json) 中的 subtasks
+5. **按 subtask 逐步调度 executor Agent:**
+   - 无依赖的 subtask 可并行执行 (不超过 config.scheduler.max_parallel)
+   - 有依赖的 subtask 等待前序完成后串行执行
+   - 每个 subtask 使用 **executor Agent**:
+     ```
+     Agent(subagent_type="executor", mode="bypassPermissions")
+     prompt: 你是 Executor Agent。任务信息:
+     - task_id: {task_id}
+     - subtask: {subtask_id} — {subtask_title}
+     - description: {subtask_description}
+     - worktree_path: {wt_path}
+     - report_dir: {report_dir}
+
+     请执行此子任务:
+     1. 读取 {report_dir}/requirements.md 了解整体需求
+     2. 在 {wt_path} 中完成此子任务的编码
+     3. 确认文件已写入: {subtask.estimated_files}
+
+     必须产出的文件清单:
+     {subtask.estimated_files 列表}
+     ```
+   - 每个 subtask 完成后检查其 estimated_files 是否已生成
+   - 缺失文件则重试该 subtask (最多 2 次，每次提供更详细提示)
+6. 所有 subtask 完成后，单独调度一个 **报告 Agent**:
+   ```
+   Agent(subagent_type="executor", mode="bypassPermissions")
+   prompt: 为任务 {task_id} 编写执行报告:
+   - 读取 worktree 中的所有代码变更
+   - 编写 {report_dir}/execution_summary.md (实现了什么、文件清单)
+   - 编写 {report_dir}/execution_pitfalls.md (遇到的问题和解决方法)
+   - 编写 {report_dir}/execution_decisions.md (技术决策和原因)
+   ```
+7. 检查产物:
    ```bash
    missing=$(guard_check_artifacts "$task_id" "execute")
    ```
    如果产物不完整，提示 Agent 补全
-6. `workflow_complete_phase "$task_id"`
+8. `workflow_complete_phase "$task_id"`
 
 #### Phase 3: Evaluate
 
@@ -205,6 +237,12 @@ for lib in "$SKILL_DIR"/lib/*.sh; do source "$lib"; done
 Agent 定义在 `.claude/agents/` 目录，使用 Claude Code 原生 Agent 机制。
 每个 agent 的 YAML frontmatter 定义了 model、tools、disallowedTools。
 
+### 项目结构约定（所有 agent 必须遵守）
+
+所有游戏代码必须放在 `games/<game-name>/` 目录下（英文小写短横线命名）。
+禁止在项目根目录直接放置游戏代码。
+调度 agent 时必须传入 `game_dir` 参数明确指定目标目录。
+
 ### Planner 调度
 
 ```
@@ -219,10 +257,16 @@ Agent(
   - report_dir: {report_dir}
   - iteration: {iter}
 
+  项目结构约定:
+  - 游戏代码必须放在 games/<game-name>/ 目录下
+  - <game-name> 使用英文小写短横线命名
+  - 先用 ls games/ 检查现有游戏避免目录名冲突
+
   请执行需求分析和任务拆解:
-  1. 分析项目现有结构
-  2. 编写 {report_dir}/requirements.md
-  3. 编写 {report_dir}/task_breakdown.json
+  1. 分析项目现有结构（检查 games/ 目录）
+  2. 确定 game-name 并在 requirements.md 中明确指定目标路径
+  3. 编写 {report_dir}/requirements.md
+  4. 编写 {report_dir}/task_breakdown.json
   """
 )
 ```
@@ -238,13 +282,18 @@ Agent(
   - task_id: {task_id}
   - title: {title}
   - worktree_path: {wt_path}
+  - game_dir: {wt_path}/games/{game-name}/
   - report_dir: {report_dir}
   - iteration: {iter}
+
+  项目结构约定（强制）:
+  - 所有游戏代码必须放在 games/{game-name}/ 目录下
+  - 禁止将代码放在 worktree 根目录或其他位置
 
   请执行编码实现:
   1. 读取 {report_dir}/requirements.md
   2. 读取 {report_dir}/task_breakdown.json
-  3. 在 {wt_path} 中完成编码
+  3. 在 games/{game-name}/ 中完成编码
   4. 编写单元测试
   5. 运行测试确认通过
   6. 编写 {report_dir}/execution_summary.md

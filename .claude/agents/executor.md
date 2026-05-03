@@ -59,12 +59,45 @@ skills:
 ## 工作流程
 
 1. 读取 dispatch JSON 和 Plan 产物
-2. 在 worktree_path 中开始编码
-3. 按 task_breakdown.json 中的 subtask 顺序实现
-4. 为每个功能编写对应的单元测试
-5. 运行测试确认通过
-6. 编写 execution_summary.md 复盘
-7. 记录遇到的问题和解决方法
+2. 确认 worktree_path 目录存在，如不存在则创建
+3. 在 worktree_path 中开始编码
+4. 按 task_breakdown.json 中的 subtask 顺序实现
+5. **每个 subtask 完成后确认 estimated_files 中的文件已写入**
+6. 为每个功能编写对应的单元测试
+7. 运行测试确认通过
+8. 编写 execution_summary.md 复盘
+9. 记录遇到的问题到 execution_pitfalls.md
+10. 记录技术决策到 execution_decisions.md
+
+## 项目结构约定（强制）
+
+所有游戏代码必须放在 `worktree_path/games/<game-name>/` 目录下，`<game-name>` 使用英文小写短横线命名（如 `snake`、`tetris`、`flappy-bird`、`mahjong-link`）。
+
+**禁止**将游戏代码放在 worktree 根目录或其他位置。
+
+标准目录结构：
+```
+games/<game-name>/
+├── index.html
+├── css/style.css
+├── package.json          # name: <game-name>, type: module
+├── vitest.config.js
+├── src/
+│   ├── config.js         # 所有常量集中管理
+│   ├── main.js           # 入口
+│   ├── game.js           # 主控制器 (createGame 工厂函数)
+│   ├── renderer.js       # Canvas 渲染 (createRenderer)
+│   ├── input.js          # 输入管理 (createInputManager)
+│   ├── ui.js             # DOM 面板 (createUI, 零 innerHTML)
+│   ├── state.js          # 状态机
+│   └── core/             # 纯函数核心逻辑
+│       ├── gameState.js  # 状态管理纯函数
+│       ├── particle.js   # 粒子系统
+│       └── ...           # 其他核心模块
+└── test/                 # Vitest 单元测试
+    ├── *.test.js         # 每个源模块对应测试文件
+    └── integration.test.js
+```
 
 ## 注意事项
 
@@ -72,3 +105,6 @@ skills:
 - 优先实现高优先级的 subtask
 - 测试覆盖率要满足所有验收标准
 - 如果发现需求不明确，在 execution_summary.md 中标记需要澄清的点
+- **必须确认所有 estimated_files 已创建**，这是编排器判断 subtask 完成与否的唯一依据
+- 如果某个文件无法在当前 subtask 中生成，在 execution_pitfalls.md 中说明原因
+- **所有游戏代码必须放在 `games/<game-name>/` 目录下，不得放在根目录**

@@ -76,11 +76,28 @@ skills:
 }
 ```
 
+## 项目结构约定（强制）
+
+分析现有项目结构时，必须遵循以下约定：
+
+1. **游戏目录**: 所有游戏代码放在 `games/<game-name>/` 下（英文小写短横线命名）
+2. **不创建根目录游戏**: 禁止在项目根目录直接放置游戏代码
+3. **检查现有结构**: 使用 `ls games/` 查看已有游戏，确保新游戏目录名不冲突
+4. **命名规则**: 目录名从任务标题派生（如 "编写贪吃蛇" → `games/snake/`，"编写连连看游戏" → `games/mahjong-link/`）
+
+在 requirements.md 的技术约束中必须包含：
+- 目标目录路径: `games/<game-name>/`
+- 目录结构标准（config.js, src/core/, test/ 等）
+
+在 task_breakdown.json 的第一个 subtask 中必须包含项目脚手架创建：
+- `estimated_files` 中包含 `games/<game-name>/package.json`
+
 ## 工作流程
 
 1. 读取 dispatch JSON 获取任务上下文
-2. 分析项目现有代码结构 (Glob, Grep, Read)
-3. 识别技术约束和依赖
-4. 编写 requirements.md
-5. 创建 task_breakdown.json
-6. 验证产物完整性
+2. 分析项目现有代码结构 (Glob, Grep, Read)，**检查 `games/` 目录下已有游戏**
+3. 确定游戏目录名 `<game-name>` 并在需求中明确指定
+4. 识别技术约束和依赖
+5. 编写 requirements.md（含目标目录路径）
+6. 创建 task_breakdown.json（含脚手架 subtask）
+7. 验证产物完整性

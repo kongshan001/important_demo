@@ -136,7 +136,20 @@ kanban_init_env
    missing=$(guard_check_artifacts "$task_id" "execute")
    ```
    如果产物不完整，提示 Agent 补全
-8. `workflow_complete_phase "$task_id"`
+8. **提交代码到 worktree 的 git 分支：**
+   ```bash
+   cd "$wt_path"
+   git add "{output_dir}/"
+   git commit -m "feat: implement {title} ({task_id}, iteration {iter})
+
+   {简要描述本次迭代实现的内容}
+
+   Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>"
+   ```
+   - 仅 add `{output_dir}/` 目录，不要 add 其他文件
+   - commit message 格式: `feat: {任务标题} ({task_id}, iteration {N})`
+   - hot iteration 使用: `fix: {修复摘要} ({task_id}, iteration {N})`
+9. `workflow_complete_phase "$task_id"`
 
 #### Phase 3: Evaluate
 
@@ -196,7 +209,15 @@ kanban_init_env
 #### Phase 5: Archive
 
 1. `workflow_transition "$task_id" "archive"`
-2. 如果 worktree 存在，执行合并:
+2. **在 worktree 中提交最新代码（如有未提交变更）：**
+   ```bash
+   cd "$wt_path"
+   if [ -n "$(git status --porcelain)" ]; then
+     git add "{output_dir}/"
+     git commit -m "fix: final fixes before merge ({task_id})"
+   fi
+   ```
+3. 如果 worktree 存在，执行合并:
    ```bash
    worktree_merge "$task_id"
    worktree_cleanup "$task_id"

@@ -1,0 +1,86 @@
+/* Breakout - Dark Theme Styles */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #0a0a0f;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  font-family: 'Courier New', 'Consolas', monospace;
+  overflow: hidden;
+  color: #e0e0e0;
+}
+
+#game-container {
+  position: relative;
+  width: 800px;
+  max-width: 95vw;
+  aspect-ratio: 4 / 3;
+  border: 2px solid #2a2a3a;
+  border-radius: 4px;
+  box-shadow: 0 0 30px rgba(80, 120, 255, 0.15), 0 0 60px rgba(80, 120, 255, 0.05);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #0d0d18;
+  border-radius: 2px;
+}
+
+/* Overlay for game states (start, pause, game over, win) */
+.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: rgba(5, 5, 15, 0.85);
+  z-index: 10;
+  transition: opacity 0.3s ease;
+}
+
+.overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.overlay h1 {
+  font-size: 3rem;
+  letter-spacing: 0.3em;
+  color: #5078ff;
+  text-shadow: 0 0 20px rgba(80, 120, 255, 0.5);
+  margin-bottom: 1rem;
+}
+
+.overlay p {
+  font-size: 1.1rem;
+  color: #b0b8d0;
+  margin-bottom: 0.5rem;
+}
+
+.overlay .sub-text {
+  font-size: 0.85rem;
+  color: #606888;
+}
+
+.overlay .score-display {
+  font-size: 1.5rem;
+  color: #ffcc40;
+  margin: 0.5rem 0;
+}
+
+.overlay .high-score {
+  font-size: 0.95rem;
+  color: #80a0cc;
+}

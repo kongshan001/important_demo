@@ -9,6 +9,15 @@ KANBAN_DIR=".kanban"
 
 # 检查是否存在 pending 或活跃任务
 has_pending_or_active_tasks() {
+  # 新格式
+  for d in "$KANBAN_DIR"/tasks/TASK-*/; do
+    [ -d "$d" ] || continue
+    local tf="$d/task.json"
+    [ -f "$tf" ] || continue
+    local s=$(jq -r '.status' "$tf")
+    case "$s" in pending|executing|evaluating|planning) return 0 ;; esac
+  done
+  # 旧格式兼容
   for f in "$KANBAN_DIR"/tasks/TASK-*.json; do
     [ -f "$f" ] || continue
     local s=$(jq -r '.status' "$f")
@@ -20,6 +29,15 @@ has_pending_or_active_tasks() {
 # 统计活跃任务数
 count_active_tasks() {
   local count=0
+  # 新格式
+  for d in "$KANBAN_DIR"/tasks/TASK-*/; do
+    [ -d "$d" ] || continue
+    local tf="$d/task.json"
+    [ -f "$tf" ] || continue
+    local s=$(jq -r '.status' "$tf")
+    case "$s" in executing|evaluating|planning) count=$((count + 1)) ;; esac
+  done
+  # 旧格式兼容
   for f in "$KANBAN_DIR"/tasks/TASK-*.json; do
     [ -f "$f" ] || continue
     local s=$(jq -r '.status' "$f")
@@ -31,10 +49,16 @@ count_active_tasks() {
 # 依赖检查
 dependencies_met() {
   local task_id="$1"
-  local deps=$(jq -r '.depends_on // [] | .[]' "$KANBAN_DIR/tasks/${task_id}.json")
+  local tf=$(task_file "$task_id")
+  local deps=$(jq -r '.depends_on // [] | .[]' "$tf")
   [ -z "$deps" ] && return 0
   for dep in $deps; do
-    local dep_status=$(jq -r '.status' "$KANBAN_DIR/tasks/${dep}.json")
+    local dep_tf=$(task_file "$dep")
+    # 如果是归档任务，尝试归档路径
+    if [ ! -f "$dep_tf" ]; then
+      dep_tf=$(archive_task_file "$dep")
+    fi
+    local dep_status=$(jq -r '.status' "$dep_tf" 2>/dev/null || echo "unknown")
     [ "$dep_status" != "archived" ] && return 1
   done
   return 0
@@ -43,11 +67,13 @@ dependencies_met() {
 # 文件级冲突检测
 check_file_conflict() {
   local task1="$1" task2="$2"
-  local dir1=$(jq -r '.worktree.path // ""' "$KANBAN_DIR/tasks/${task1}.json")
-  local dir2=$(jq -r '.worktree.path // ""' "$KANBAN_DIR/tasks/${task2}.json")
+  local tf1=$(task_file "$task1")
+  local tf2=$(task_file "$task2")
+  local dir1=$(jq -r '.worktree.path // ""' "$tf1")
+  local dir2=$(jq -r '.worktree.path // ""' "$tf2")
   [ -n "$dir1" ] && [ -n "$dir2" ] && [ "$dir1" != "$dir2" ] && return 0
-  local files1=$(jq -r '.modified_files // [] | .[]' "$KANBAN_DIR/tasks/${task1}.json")
-  local files2=$(jq -r '.modified_files // [] | .[]' "$KANBAN_DIR/tasks/${task2}.json")
+  local files1=$(jq -r '.modified_files // [] | .[]' "$tf1")
+  local files2=$(jq -r '.modified_files // [] | .[]' "$tf2")
   for f1 in $files1; do
     for f2 in $files2; do
       [ "$f1" = "$f2" ] && return 1
@@ -58,10 +84,23 @@ check_file_conflict() {
 
 # 获取下一个可启动的任务ID
 scheduler_next_task() {
-  for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
-    [ -f "$task_file" ] || continue
-    local task_id=$(jq -r '.id' "$task_file")
-    local task_status=$(jq -r '.status' "$task_file")
+  # 新格式
+  for d in "$KANBAN_DIR"/tasks/TASK-*/; do
+    [ -d "$d" ] || continue
+    local tf="$d/task.json"
+    [ -f "$tf" ] || continue
+    local task_id=$(jq -r '.id' "$tf")
+    local task_status=$(jq -r '.status' "$tf")
+    if [ "$task_status" = "pending" ] && dependencies_met "$task_id"; then
+      echo "$task_id"
+      return
+    fi
+  done
+  # 旧格式兼容
+  for task_file_entry in "$KANBAN_DIR"/tasks/TASK-*.json; do
+    [ -f "$task_file_entry" ] || continue
+    local task_id=$(jq -r '.id' "$task_file_entry")
+    local task_status=$(jq -r '.status' "$task_file_entry")
     if [ "$task_status" = "pending" ] && dependencies_met "$task_id"; then
       echo "$task_id"
       return
@@ -73,11 +112,12 @@ scheduler_next_task() {
 launch_task() {
   local task_id="$1"
   local now=$(date -u +%FT%TZ)
-  local task_file="$KANBAN_DIR/tasks/${task_id}.json"
+  local tf=$(task_file "$task_id")
+  local tmp=$(mktemp)
   jq --arg t "$now" \
     '.status="executing" | .phase="execute" | .phase_lock="execute" | .entered_at=$t' \
-    "$task_file" > "/tmp/${task_id}.tmp" \
-    && mv "/tmp/${task_id}.tmp" "$task_file"
+    "$tf" > "$tmp" \
+    && mv "$tmp" "$tf"
   scheduler_update_index
 }
 
@@ -86,11 +126,22 @@ wait_for_task_completion() {
   local poll_interval="${1:-30}"
   while true; do
     local all_idle=true
-    for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
-      [ -f "$task_file" ] || continue
-      local s=$(jq -r '.status' "$task_file")
+    # 新格式
+    for d in "$KANBAN_DIR"/tasks/TASK-*/; do
+      [ -d "$d" ] || continue
+      local tf="$d/task.json"
+      [ -f "$tf" ] || continue
+      local s=$(jq -r '.status' "$tf")
       case "$s" in executing|evaluating|planning) all_idle=false; break ;; esac
     done
+    # 旧格式兼容
+    if [ "$all_idle" = "true" ]; then
+      for f in "$KANBAN_DIR"/tasks/TASK-*.json; do
+        [ -f "$f" ] || continue
+        local s=$(jq -r '.status' "$f")
+        case "$s" in executing|evaluating|planning) all_idle=false; break ;; esac
+      done
+    fi
     $all_idle && break
     sleep "$poll_interval"
   done
@@ -98,19 +149,23 @@ wait_for_task_completion() {
 
 # 处理已完成任务
 process_completed_tasks() {
-  for task_file in "$KANBAN_DIR"/tasks/TASK-*.json; do
-    [ -f "$task_file" ] || continue
-    local task_id=$(jq -r '.id' "$task_file")
-    local task_status=$(jq -r '.status' "$task_file")
+  # 新格式
+  for d in "$KANBAN_DIR"/tasks/TASK-*/; do
+    [ -d "$d" ] || continue
+    local tf="$d/task.json"
+    [ -f "$tf" ] || continue
+    local task_id=$(jq -r '.id' "$tf")
+    local task_status=$(jq -r '.status' "$tf")
     case "$task_status" in
       completed|archived|user_decision)
-        local wt_path=$(jq -r '.worktree.path // ""' "$task_file")
+        local wt_path=$(jq -r '.worktree.path // ""' "$tf")
         if [ -n "$wt_path" ] && [ -d "$wt_path" ]; then
-          local trunk=$(jq -r '.worktree.base // "main"' "$task_file")
+          local trunk=$(jq -r '.worktree.base // "main"' "$tf")
           local modified=$(cd "$wt_path" && git diff --name-only "$trunk" 2>/dev/null | head -50)
           if [ -n "$modified" ]; then
+            local tmp=$(mktemp)
             jq --arg f "$modified" '.modified_files=($f | split("\n") | map(select(length>0)))' \
-              "$task_file" > "/tmp/${task_id}.tmp" && mv "/tmp/${task_id}.tmp" "$task_file"
+              "$tf" > "$tmp" && mv "$tmp" "$tf"
           fi
         fi
         ;;

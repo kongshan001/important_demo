@@ -5,7 +5,18 @@
       "name": "规划阶段",
       "required_artifacts": ["requirements.md", "task_breakdown.json"],
       "required_checks": ["worktree_exists", "framework_check"],
-      "exit_condition": "all_artifacts_present AND all_checks_pass"
+      "exit_condition": "all_artifacts_present AND all_checks_pass",
+      "quality_gate": {
+        "enabled": true,
+        "max_rounds": 3,
+        "dimensions": [
+          {"id": "requirement_clarity", "name": "需求清晰度", "weight": 0.25},
+          {"id": "technical_feasibility", "name": "技术可行性", "weight": 0.25},
+          {"id": "task_decomposition", "name": "任务拆解合理性", "weight": 0.25},
+          {"id": "acceptance_criteria", "name": "验收标准完整性", "weight": 0.25}
+        ],
+        "pass_threshold": 9.0
+      }
     },
     {
       "id": "execute",

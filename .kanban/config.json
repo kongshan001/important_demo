@@ -1,5 +1,6 @@
 {
   "project": "important_demo",
+  "version": "0.2.0",
   "trunk": "main",
   "output_dir": "games",
   "engine": {
@@ -29,5 +30,8 @@
     "max_parallel": 3,
     "poll_interval_seconds": 30,
     "conflict_strategy": "serialize"
+  },
+  "framework_assessment": {
+    "enabled": true
   }
 }

@@ -1,9 +1,24 @@
 # Dependencies
 node_modules/
 
-# Kanban runtime data
-.kanban/dashboard/.dashboard.pid
-.kanban/dashboard/.dashboard.log
+# Kanban runtime data — directories generated at runtime, not tracked
+.kanban/archive/
+.kanban/reports/
+.kanban/dispatch/
+.kanban/worktrees/
+.kanban/skills/
+.kanban/dashboard/
+
+# Kanban runtime data — individual runtime files
+.kanban/*.pid
+.kanban/*.log
+
+# Preserve version-tracked kanban config files (these are NOT ignored):
+# .kanban/config.json
+# .kanban/workflow.json
+# .kanban/index.json
+# .kanban/knowledge-log.md
+# .kanban/tasks/TASK-*.json  (active tasks are tracked)
 
 # Claude runtime
 .claude/scheduled_tasks.lock
@@ -11,3 +26,12 @@ node_modules/
 # Tool caches
 .playwright-mcp/
 .superpowers/
+
+# Sensitive files
+.env
+.env.*
+*.pem
+*.key
+*.secret
+credentials.json
+secrets.json

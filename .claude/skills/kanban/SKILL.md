@@ -1,6 +1,6 @@
 ---
 name: kanban
-description: "多 Agent 看板编排系统 — 任务创建、FSM 工作流、多角色评估、自迭代、并行调度"
+description: "多 Agent 看板编排系统 -- 任务创建、FSM 工作流、多角色评估、自迭代、并行调度"
 ---
 
 # Kanban 多 Agent 编排系统
@@ -25,6 +25,8 @@ description: "多 Agent 看板编排系统 — 任务创建、FSM 工作流、�
 /kanban summary <task_id>                       # 迭代摘要
 /kanban feedback <task_id>                      # 分析归档 inbox 反馈
 /kanban dashboard [start|stop|status|restart]   # 启动/停止 Dashboard
+/kanban version list                            # 查看版本历史
+/kanban version record <version> [--title ...] [--task TASK-NNN]  # 记录版本
 ```
 
 ## 环境设置
@@ -73,8 +75,8 @@ kanban_init_env
 2. 读取任务 title + description
 3. 准备 dispatch 上下文:
    ```bash
-   iter=$(jq -r '.iteration // 1' .kanban/tasks/${task_id}.json)
-   mkdir -p .kanban/reports/${task_id}/iteration-${iter}
+   iter=$(jq -r '.iteration // 1' $(task_file "$task_id"))
+   mkdir -p $(report_dir "$task_id" "$iter")
    ```
 4. 使用 **planner Agent** (原生 `.claude/agents/planner.md`) 执行规划:
    - 传入任务上下文: task_id, title, description, worktree_path, report_dir, iteration
@@ -85,15 +87,24 @@ kanban_init_env
    missing=$(guard_check_artifacts "$task_id" "plan")
    ```
    如果产物不完整，提示 Agent 补全
-6. `workflow_complete_phase "$task_id"`
+6. **Plan 质量门禁 (如果 enabled):**
+   ```bash
+   quality_result=$(guard_check_plan_quality "$task_id" "$report_dir")
+   ```
+   - 对4个维度评分: 需求清晰度、技术可行性、任务拆解合理性、验收标准完整性
+   - 总分 >= pass_threshold (默认 9.0) 通过
+   - 不通过时自动重试 Plan (最多 max_rounds 轮，默认 3)
+   - 超过 max_rounds 仍不达标 -> 进入 user_decision，提示用户选择
+   - 评分记录到 task JSON 的 `plan_quality` 字段
+7. `workflow_complete_phase "$task_id"`
 
 #### Phase 2: Execute
 
 **触发条件:** Plan 完成后自动进入，或 `--phase execute`
 
-1. 创建 worktree:
+1. 创建 worktree (幂等):
    ```bash
-   worktree_create "$task_id" "$(jq -r '.worktree.branch' .kanban/tasks/${task_id}.json)"
+   worktree_create "$task_id" "$(jq -r '.worktree.branch' $(task_file "$task_id"))"
    ```
 2. `workflow_transition "$task_id" "execute"`
 3. 准备调度上下文:
@@ -111,7 +122,7 @@ kanban_init_env
         Agent(subagent_type="executor", mode="bypassPermissions")
         prompt: 你是 Executor Agent。任务信息:
         - task_id: {task_id}
-        - subtask: {subtask_id} — {subtask_title}
+        - subtask: {subtask_id} -- {subtask_title}
         - description: {subtask_description}
         - worktree_path: {wt_path}
         - report_dir: {report_dir}
@@ -125,8 +136,8 @@ kanban_init_env
         {subtask.estimated_files 列表}
         ```
      c. 检查 estimated_files 是否已生成
-     d. 成功 → `kanban_update_subtask "$task_id" "$subtask_id" "completed"`
-     e. 失败 → `kanban_update_subtask "$task_id" "$subtask_id" "failed"`
+     d. 成功 -> `kanban_update_subtask "$task_id" "$subtask_id" "completed"`
+     e. 失败 -> `kanban_update_subtask "$task_id" "$subtask_id" "failed"`
    - 缺失文件则重试该 subtask (最多 2 次，每次提供更详细提示)
 6. 所有 subtask 完成后，单独调度一个 **报告 Agent**:
    ```
@@ -142,7 +153,7 @@ kanban_init_env
    missing=$(guard_check_artifacts "$task_id" "execute")
    ```
    如果产物不完整，提示 Agent 补全
-8. **提交代码到 worktree 的 git 分支：**
+8. **提交代码到 worktree 的 git 分支:**
    ```bash
    cd "$wt_path"
    git add "{output_dir}/"
@@ -162,7 +173,7 @@ kanban_init_env
 **触发条件:** Execute 完成后自动进入，或 `--phase evaluate`
 
 1. `workflow_transition "$task_id" "evaluate"`
-2. `evaluator_prepare_all "$task_id"` — 准备 4 个角色的调度上下文
+2. `evaluator_prepare_all "$task_id"` -- 准备 4 个角色的调度上下文
 3. **并行启动 4 个评估 Agent:**
 
    对每个角色 (code_reviewer, qa, pm, designer) 启动独立 Agent:
@@ -170,9 +181,9 @@ kanban_init_env
    ```
    Agent(subagent_type="general-purpose", run_in_background=true)
    prompt: 扮演 {role} 角色，评估任务 {task_id} 的实现。
-           读取 dispatch 文件: .kanban/dispatch/{task_id}-{role}.json
+           读取 dispatch 文件: {dispatch_dir}/{task_id}-{role}.json
            按照角色定义的评分标准评估代码。
-           将报告写入: .kanban/reports/{task_id}/iteration-{iter}/{role}_report.json
+           将报告写入: {report_dir}/{role}_report.json
    ```
 
    - code_reviewer: 审核 architecture, code_quality, security, test_coverage
@@ -187,35 +198,44 @@ kanban_init_env
      evaluator_record_score "$task_id" "$role" "$report_dir/${role}_report.json"
    done
    ```
-6. `evaluator_collect_scores "$task_id"` — 展示评分
+6. `evaluator_collect_scores "$task_id"` -- 展示评分
 7. `workflow_complete_phase "$task_id"`
 8. 进入自迭代判断
 
 #### 自迭代判断
 
-1. `workflow_self_improve_check "$task_id"` — 返回 all_pass / max_reached / hot / full
+1. `workflow_self_improve_check "$task_id"` -- 返回 all_pass / max_reached / hot / full
 2. 根据结果:
-   - **all_pass** → 进入 user_decision 阶段
-   - **max_reached** → 进入 user_decision 阶段，标记达到最大轮次
-   - **hot** → `workflow_start_iteration "$task_id" "hot"` → 跳回 Execute 阶段
-   - **full** → `workflow_start_iteration "$task_id" "full"` → 跳回 Plan 阶段
+   - **all_pass** -> 进入 user_decision 阶段
+   - **max_reached** -> 进入 user_decision 阶段，标记达到最大轮次
+   - **hot** -> `workflow_start_iteration "$task_id" "hot"` -> 跳回 Execute 阶段
+   - **full** -> `workflow_start_iteration "$task_id" "full"` -> 跳回 Plan 阶段
 
 #### Phase 4: User Decision
 
 **触发条件:** 评估通过或达到最大迭代轮次
 
 1. `workflow_transition "$task_id" "user_decision"`
-2. `kanban_iteration_summary "$task_id"` — 展示迭代摘要
-3. 等待用户执行 `/kanban decide`:
-   - `approve_and_archive` → 合并 worktree + 归档
-   - `restart_from_plan` → 重置到 Plan 阶段
-   - `restart_from_execute` → 重置到 Execute 阶段
-   - `abort` → 归档任务
+2. `kanban_iteration_summary "$task_id"` -- 展示迭代摘要（评分趋势、扣分项）
+3. `kanban_changes_summary "$task_id"` -- 展示变更摘要（提交记录、文件变更、关键改动、产物文件、评估报告链接）
+4. 等待用户执行 `/kanban decide`:
+   - `approve_and_archive` -> 合并 worktree + 归档
+   - `restart_from_plan` -> 重置到 Plan 阶段
+   - `restart_from_execute` -> 重置到 Execute 阶段
+   - `abort` -> 归档任务
 
 #### Phase 5: Archive
 
 1. `workflow_transition "$task_id" "archive"`
-2. **在 worktree 中提交最新代码（如有未提交变更）：**
+2. **框架自评估 (如果 enabled):**
+   ```bash
+   framework_self_assess "$task_id"
+   ```
+   - 读取当前任务的 pitfalls 和 decisions
+   - 检查框架规则完整性、agent 能力覆盖、shell 函数质量
+   - 输出评估报告到 report_dir/framework_assessment.json
+   - 评估不阻塞归档
+3. **在 worktree 中提交最新代码 (如有未提交变更):**
    ```bash
    cd "$wt_path"
    if [ -n "$(git status --porcelain)" ]; then
@@ -223,26 +243,31 @@ kanban_init_env
      git commit -m "fix: final fixes before merge ({task_id})"
    fi
    ```
-3. 如果 worktree 存在，执行合并:
+4. 如果 worktree 存在，执行合并:
    ```bash
    worktree_merge "$task_id"
    worktree_cleanup "$task_id"
    ```
-3. `kanban_archive_task "$task_id"`
+5. **如果 worktree 不存在 (兜底逻辑):**
+   - 检查主目录是否有未提交变更
+   - 如果有，创建 fixup commit: `git commit -m "fixup: {task_id} changes (worktree unavailable)"`
+   - 记录到 task history
+6. `kanban_archive_task "$task_id"`
+   - 将整个 `tasks/{task_id}/` 目录移动到 `archive/{task_id}/`
 
 ### `/kanban decide <task_id> --action <action> [--feedback "..."]`
 
 1. 执行 `kanban_decide "$task_id" --action "$action" --feedback "$feedback"`
 2. 根据 action 执行后续:
-   - approve_and_archive → 合并 + 归档
-   - restart_from_plan → 重新运行从 plan 开始
-   - restart_from_execute → 重新运行从 execute 开始
-   - abort → 直接归档
+   - approve_and_archive -> 合并 + 归档
+   - restart_from_plan -> 重新运行从 plan 开始
+   - restart_from_execute -> 重新运行从 execute 开始
+   - abort -> 直接归档
 
 ### `/kanban recover [<task_id>]`
 
 1. 如果指定 task_id: `recover_task "$task_id"`
-2. 如果不指定: `recover_list_interrupted` → 列出所有中断任务
+2. 如果不指定: `recover_list_interrupted` -> 列出所有中断任务
 3. 超时检测: `recover_check_timeout "$task_id"`
 
 ### `/kanban score <task_id>`
@@ -261,7 +286,7 @@ kanban_init_env
 
 分析归档 inbox 中的用户反馈。
 
-1. `kanban_read_pending_feedback "$task_id"` — 读取待处理反馈
+1. `kanban_read_pending_feedback "$task_id"` -- 读取待处理反馈
 2. 如果无待处理项，提示 "无待处理反馈" 并退出
 3. 启动 **planner Agent** 分析每条反馈:
    ```
@@ -274,17 +299,17 @@ kanban_init_env
    请分析每条反馈:
    1. 分类为: 需求 / 问题 / 优化建议 / 其他
    2. 给出处理建议:
-      - 需求 → 追加到 requirements.md 的功能需求
-      - 问题 → 作为新 subtask 加入 task_breakdown.json
-      - 优化建议 → 记录到 execution_decisions.md
-      - 其他 → 仅归档记录
-   3. 输出 JSON 格式的分析结果到 .kanban/reports/{task_id}/feedback_analysis.json
+      - 需求 -> 追加到 requirements.md 的功能需求
+      - 问题 -> 作为新 subtask 加入 task_breakdown.json
+      - 优化建议 -> 记录到 execution_decisions.md
+      - 其他 -> 仅归档记录
+   3. 输出 JSON 格式的分析结果到 {report_dir}/feedback_analysis.json
    ```
 4. 展示分析结果，等待用户确认
 5. 确认后对每条反馈调用 `kanban_write_archived_feedback` 归档
 6. 根据分类执行后续操作:
-   - 需求类 → 追加到当前 iteration 的 `requirements.md` 末尾
-   - 问题类 → 提示用户可运行 `/kanban run {task_id} --phase execute` 处理
+   - 需求类 -> 追加到当前 iteration 的 `requirements.md` 末尾
+   - 问题类 -> 提示用户可运行 `/kanban run {task_id} --phase execute` 处理
 
 ### `/kanban dashboard [start|stop|status|restart]`
 
@@ -297,6 +322,17 @@ kanban_init_env
 默认端口: 3000 (可在 config.json dashboard.port 中配置)
 Dashboard 路径: .kanban/dashboard/
 
+### `/kanban version list`
+
+1. 执行 `kanban_version_list`
+
+### `/kanban version record <version> [--title "..."] [--task TASK-NNN]`
+
+1. 执行 `kanban_version_record "$version" --title "$title" --task "$task_id"`
+2. 自动生成版本记录文件 `.kanban/versions/v{version}.md`
+3. 更新 `.kanban/versions/CHANGELOG.md` 索引
+4. 更新 `.kanban/config.json` 中的 `version` 字段
+
 ---
 
 ## Agent 调度规范
@@ -307,8 +343,8 @@ Agent 定义在 `.claude/agents/` 目录，使用 Claude Code 原生 Agent 机�
 ### 项目结构约定
 
 `.kanban/config.json` 中的 `output_dir` 字段定义产出代码的根目录名。
-- 游戏项目: `"output_dir": "games"` → 代码放在 `games/<task-name>/`
-- 脚本项目: `"output_dir": "scripts"` → 代码放在 `scripts/<task-name>/`
+- 游戏项目: `"output_dir": "games"` -> 代码放在 `games/<task-name>/`
+- 脚本项目: `"output_dir": "scripts"` -> 代码放在 `scripts/<task-name>/`
 - 默认值: `"src"`（未配置时）
 
 dispatch JSON 自动注入 `output_dir`，agent 调度时必须传入。
@@ -391,7 +427,7 @@ Agent(
   - iteration: {iter}
 
   请执行 {role} 角色评估:
-  1. 读取 dispatch 文件: .kanban/dispatch/{task_id}-{role}.json
+  1. 读取 dispatch 文件: {dispatch_dir}/{task_id}-{role}.json
   2. 按照角色评分标准评估代码
   3. 将报告写入: {report_dir}/{role}_report.json
   """
@@ -400,6 +436,25 @@ Agent(
 
 注意: 评估类 Agent 在 `.claude/agents/` 定义中通过 `disallowedTools: [Write, Edit]`
 实现工具级只读约束，无需在调度时额外限制。
+
+---
+
+## 路径 Helper 函数
+
+框架提供统一的路径 helper 函数，所有路径引用应通过这些函数获取:
+
+```bash
+task_dir(task_id)          # 任务目录: .kanban/tasks/TASK-NNN/
+task_file(task_id)         # 任务 JSON: .kanban/tasks/TASK-NNN/task.json
+report_dir(task_id, iter)  # 迭代产物目录: .kanban/tasks/TASK-NNN/iteration-N/
+dispatch_dir(task_id)      # Dispatch 目录: .kanban/tasks/TASK-NNN/dispatch/
+inbox_file(task_id)        # Inbox 文件: .kanban/tasks/TASK-NNN/inbox.md
+archive_dir(task_id)       # 归档目录: .kanban/archive/TASK-NNN/
+archive_task_file(task_id) # 归档 JSON: .kanban/archive/TASK-NNN/task.json
+is_new_layout(task_id)     # 检查是否使用新目录结构 (0=新, 1=旧)
+```
+
+所有 helper 函数自动兼容新旧两种目录格式，优先检测新格式。
 
 ---
 
@@ -412,25 +467,40 @@ Agent(
 
 ## 产物路径规则
 
+内聚目录结构 (当前版本):
+
 ```
 .kanban/
-├── config.json                    # 项目配置
-├── workflow.json                  # FSM 定义
-├── index.json                     # 看板索引
-├── tasks/TASK-NNN.json            # 任务状态
-├── reports/TASK-NNN/
-│   ├── inbox.md                   # 用户反馈入口
-│   └── iteration-N/
-│       ├── requirements.md        # Plan 产物
-│       ├── task_breakdown.json    # Plan 产物
-│       ├── execution_summary.md   # Execute 产物
-│       ├── execution_pitfalls.md  # Execute 产物
-│       ├── execution_decisions.md # Execute 产物
-│       ├── code_reviewer_report.json
-│       ├── qa_report.json
-│       ├── pm_report.json
-│       └── designer_report.json
-├── dispatch/                      # 评估调度上下文
-├── archive/                       # 归档任务
-└── worktrees/                     # Worktree 元数据
+  config.json                    # 项目配置
+  workflow.json                  # FSM 定义
+  index.json                     # 看板索引
+  tasks/TASK-NNN/
+    task.json                    # 任务状态
+    inbox.md                     # 用户反馈入口
+    dispatch/
+      TASK-NNN-execute.json      # Executor 调度上下文
+      TASK-NNN-code_reviewer.json
+      TASK-NNN-qa.json
+      TASK-NNN-pm.json
+      TASK-NNN-designer.json
+    iteration-1/
+      requirements.md            # Plan 产物
+      task_breakdown.json        # Plan 产物
+      execution_summary.md       # Execute 产物
+      execution_pitfalls.md      # Execute 产物
+      execution_decisions.md     # Execute 产物
+      framework_assessment.json  # 框架自评估产物
+      code_reviewer_report.json
+      qa_report.json
+      pm_report.json
+      designer_report.json
+  archive/TASK-NNN/
+    task.json                    # 归档后的任务 JSON
+    inbox.md
+    iteration-1/
+      ...
 ```
+
+旧版目录结构兼容:
+- 旧格式: `tasks/TASK-NNN.json`, `reports/TASK-NNN/`, `dispatch/`
+- 框架自动检测并兼容旧格式，`kanban_init_env` 自动执行迁移

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Pinball</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-container">
+    <div id="info-bar">
+      <div class="info-item">
+        <span class="label">SCORE</span>
+        <span id="score-value" class="value">0</span>
+      </div>
+      <div class="info-item">
+        <span class="label">HIGH SCORE</span>
+        <span id="high-score-value" class="value">0</span>
+      </div>
+      <div class="info-item">
+        <span class="label">BALLS</span>
+        <span id="balls-value" class="value">3</span>
+      </div>
+      <div class="info-item">
+        <span class="label">LEVEL</span>
+        <span id="level-value" class="value">1</span>
+      </div>
+      <div class="info-item">
+        <span class="label">COMBO</span>
+        <span id="combo-value" class="value">-</span>
+      </div>
+    </div>
+    <canvas id="game-canvas"></canvas>
+    <div id="controls-hint">
+      <span>A / Left : Left Flipper</span>
+      <span>D / Right : Right Flipper</span>
+      <span>Space / Down : Plunger</span>
+      <span>P : Pause</span>
+      <span>Enter : Start</span>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

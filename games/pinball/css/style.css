@@ -1,0 +1,84 @@
+/* Dark neon theme for Pinball */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: linear-gradient(135deg, #0a0a0a 0%, #0a0a1a 50%, #0a0a0a 100%);
+  color: #e0e0e0;
+  font-family: 'Courier New', monospace;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+#game-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+#info-bar {
+  display: flex;
+  gap: 24px;
+  background: rgba(10, 10, 20, 0.8);
+  border: 1px solid #442244;
+  border-radius: 4px;
+  padding: 8px 20px;
+}
+
+.info-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.info-item .label {
+  color: #aa44aa;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.info-item .value {
+  color: #ff44ff;
+  font-size: 20px;
+  font-weight: bold;
+  text-shadow: 0 0 10px rgba(255, 68, 255, 0.5);
+}
+
+#game-canvas {
+  border: 2px solid #442244;
+  border-radius: 4px;
+  box-shadow: 0 0 20px rgba(100, 0, 100, 0.3), inset 0 0 20px rgba(0, 0, 0, 0.5);
+  display: block;
+}
+
+#controls-hint {
+  display: flex;
+  gap: 16px;
+  font-size: 11px;
+  color: #774477;
+  letter-spacing: 0.5px;
+}
+
+@media (max-width: 600px) {
+  #info-bar {
+    gap: 12px;
+    padding: 6px 12px;
+  }
+
+  .info-item .value {
+    font-size: 16px;
+  }
+
+  #controls-hint {
+    display: none;
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "pinball",
+  "version": "1.0.0",
+  "description": "Pinball game implemented with Canvas, Web Audio API and ES Modules",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^3.2.4",
+    "vitest": "^3.1.1"
+  }
+}
